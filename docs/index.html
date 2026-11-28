@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Syncer: game save sync for Playnite</title>
+  <meta name="description" content="Syncer is a Playnite add-on that keeps your game saves in sync across your PCs through your own Google Drive.">
+  <link rel="icon" href="icon.png">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main>
+    <header class="hero">
+      <img src="icon.png" alt="Syncer icon: an arcade joystick">
+      <div>
+        <h1>Syncer</h1>
+        <p class="lead">A <a href="https://playnite.link">Playnite</a> add-on that keeps your game saves in sync across your PCs, through your own Google Drive.</p>
+      </div>
+    </header>
+
+    <h2>How it works</h2>
+    <ul>
+      <li><strong>Before a game starts,</strong> Syncer downloads the newest saves from your Google Drive if another PC has played since.</li>
+      <li><strong>After you quit,</strong> it uploads your saves.</li>
+      <li><strong>Nothing is overwritten silently.</strong> Your local saves are backed up before every download. If two PCs both changed the saves, you choose which to keep.</li>
+      <li><strong>Earlier versions are kept.</strong> Your Drive keeps the last 10 versions of each game's saves.</li>
+    </ul>
+
+    <h2>How Syncer uses your Google account</h2>
+    <div class="card">
+      <p>Syncer runs on your PC, inside Playnite. When you sign in, it asks Google for one permission: to see, create and change <strong>only the files Syncer creates</strong> in your Google Drive. It can't see or change anything else in your Drive.</p>
+      <p>It stores your saves in a <code>PlayniteSaveSync</code> folder in your Drive and shows which Google account is signed in. Your data goes only between your PC and your own Google Drive. There's no Syncer server, and nothing is sent to the developer or anyone else.</p>
+      <p>Details are in the <a href="privacy.html">privacy policy</a>.</p>
+    </div>
+
+    <h2>Get it</h2>
+    <p>Syncer is free and open source. Installation steps and the source code are on GitHub.</p>
+    <a class="button" href="https://github.com/zahichemaly/playnite-syncer">Syncer on GitHub</a>
+  </main>
+
+  <footer>
+    <a href="privacy.html">Privacy policy</a> · <a href="terms.html">Terms of service</a> · <a href="https://github.com/zahichemaly/playnite-syncer">GitHub</a>
+    <br>Syncer isn't affiliated with or endorsed by Playnite or Google. Google Drive is a trademark of Google LLC.
+  </footer>
+</body>
+</html>

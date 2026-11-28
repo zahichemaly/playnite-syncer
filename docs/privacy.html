@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Syncer: privacy policy</title>
+  <link rel="icon" href="icon.png">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main>
+    <header class="page">
+      <img src="icon.png" alt="">
+      <a href="./">Syncer</a>
+    </header>
+
+    <h1>Privacy policy</h1>
+    <p class="muted">Effective November 28, 2026</p>
+
+    <p>Syncer is a free, open-source add-on for the Playnite game launcher. It runs on your PC and keeps your game saves in sync across your PCs through your own Google Drive. This policy explains what Syncer does with your data. In short: your data goes only between your PC and your own Google Drive. The developer never receives any of it.</p>
+
+    <h2>Google data Syncer accesses</h2>
+    <p>When you sign in, Syncer asks Google for the <code>drive.file</code> permission: "See, edit, create, and delete only the specific Google Drive files you use with this app". With it, Syncer can only see and change files it created itself. It can't see or change any other file in your Drive.</p>
+    <p>Syncer creates and uses a <code>PlayniteSaveSync</code> folder in your Drive. For each game you choose to sync, it contains:</p>
+    <ul>
+      <li><strong>Copies of the game's save files</strong>, as zip files: the latest version and earlier ones, 10 in total by default.</li>
+      <li><strong>The game's sync setup</strong> (<code>game.json</code>): the game's name, the save folders (written with placeholders such as <code>%APPDATA%</code>), and which files to include or leave out.</li>
+      <li><strong>Sync status</strong> (<code>state.json</code>): which version is current, when it was uploaded, the name of the PC that uploaded it, and the number, total size and checksum of its files.</li>
+      <li><strong>"Playing now" markers</strong>: small files named after a PC, saying that it's running the game and since when.</li>
+    </ul>
+    <p>Syncer also reads your Google account's name and email address, only to show which account is signed in, on Syncer's settings page in Playnite.</p>
+
+    <h2>How Syncer uses this data</h2>
+    <p>Syncer uses the data only to sync your game saves between your PCs and to show you the sync status. It doesn't use it for advertising and doesn't sell it. It doesn't share it with or transfer it to anyone, and no person reads it.</p>
+    <p>Syncer's use and transfer of information received from Google APIs adheres to the <a href="https://developers.google.com/terms/api-services-user-data-policy">Google API Services User Data Policy</a>, including the Limited Use requirements.</p>
+
+    <h2>What's stored on your PC</h2>
+    <ul>
+      <li>Your Google sign-in, encrypted for your Windows account (Windows Data Protection API), so other Windows users can't use it.</li>
+      <li>Which Playnite games you sync, with a copy of their sync setup, and each game's sync status.</li>
+      <li>Local backups of your save files, taken before Syncer replaces them. The last 5 per game are kept.</li>
+      <li>A log of what Syncer did, in Playnite's log file.</li>
+    </ul>
+    <p>All of this stays in Playnite's data folders on your PC.</p>
+
+    <h2>Sharing</h2>
+    <p>Syncer has no servers and collects no analytics. Your data travels only between your PC and Google Drive, over an encrypted connection. Google handles the data in your Drive under <a href="https://policies.google.com/privacy">Google's privacy policy</a>.</p>
+
+    <h2>Removing your data</h2>
+    <ul>
+      <li><strong>Stop Syncer's access:</strong> sign out in Syncer's settings, or remove Syncer's access at <a href="https://myaccount.google.com/permissions">myaccount.google.com/permissions</a>.</li>
+      <li><strong>Delete the synced saves:</strong> delete the <code>PlayniteSaveSync</code> folder from your Google Drive.</li>
+      <li><strong>Delete the local data:</strong> uninstall Syncer in Playnite and delete its data folder in <code>%APPDATA%\Playnite\ExtensionsData</code>.</li>
+    </ul>
+
+    <h2>Changes</h2>
+    <p>If this policy changes, the new version is published on this page with a new effective date. Its history is kept in the project's <a href="https://github.com/zahichemaly/playnite-syncer">GitHub repository</a>.</p>
+
+    <h2>Contact</h2>
+    <p>For questions about this policy, open an issue at <a href="https://github.com/zahichemaly/playnite-syncer/issues">github.com/zahichemaly/playnite-syncer/issues</a>.</p>
+  </main>
+
+  <footer>
+    <a href="./">Home</a> · <a href="terms.html">Terms of service</a> · <a href="https://github.com/zahichemaly/playnite-syncer">GitHub</a>
+  </footer>
+</body>
+</html>

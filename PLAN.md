@@ -174,7 +174,7 @@ playnite-syncer/
 
 ### Phase 0: Spike (about half a day). Settle the unknowns before building
 
-Probe build and test steps: [docs/phase0-spike.md](docs/phase0-spike.md).
+Probe build and test steps: [notes/phase0-spike.md](notes/phase0-spike.md).
 
 **Status: passed on 2026-11-28.** Results are in the doc above. Two items are still open but don't block Phase 1: a launcher-based game, and the physical second-PC check.
 
@@ -211,7 +211,7 @@ As a sanity check, removing the commit re-check from the engine makes the mid-up
 ### Phase 3: Playnite integration
 - Event hooks wired to the engine inside progress dialogs. Conflict, offline and lock dialogs. Game menu, Configure window, settings page, status window. Startup recovery notifications.
 
-**Status: built on 2026-11-28 (branch `phase3-playnite-integration`); testing in Playnite is still to do.** The steps are in [docs/phase3-testing.md](docs/phase3-testing.md).
+**Status: built on 2026-11-28 (branch `phase3-playnite-integration`); testing in Playnite is still to do.** The steps are in [notes/phase3-testing.md](notes/phase3-testing.md).
 - **Launch and exit:** `OnGameStarting` and `OnGameStopped` run the engine in Playnite's progress dialog. The exit sync waits the settle delay first. Cancelling during the launch sync cancels the launch. "Download now" can't be cancelled, because stopping halfway through replacing files is worse than waiting.
 - **Dialogs:** the engine's questions (offline, playing on another PC, conflicts at launch and at exit) are Playnite dialogs that explain both sides and say that replaced saves are kept.
 - **Game menu** (Save Sync): *Set up save sync…*, or, once a game is linked: *Upload saves now · Download saves from Google Drive… · Change save folders… · Open local backups · Stop syncing this game…*.
@@ -234,7 +234,7 @@ As a sanity check, removing the commit re-check from the engine makes the mid-up
   - A game with several save roots.
   - Different Windows user names on the two PCs.
 
-**Status (2026-11-28): the package is done, the two-PC test passed, and every step of `docs/phase3-testing.md` passed in Playnite** (settings, set-up, play, menu actions, offline, Playnite closed mid-game, conflicts, second PC, stop syncing). Offline play was re-checked with 0.1.2: launch and quit now give up in a few seconds instead of about a minute. Both PCs run 0.1.2. A desktop (ZC-PC) and a laptop (ZC-LT), the laptop running the installed `.pext`, alternated on the same game through Drive up to revision 8. Details are in `docs/phase3-testing.md`, step 8. Fixed along the way in 0.1.1: unreadable black text in the set-up window on dark themes.
+**Status (2026-11-28): the package is done, the two-PC test passed, and every step of `notes/phase3-testing.md` passed in Playnite** (settings, set-up, play, menu actions, offline, Playnite closed mid-game, conflicts, second PC, stop syncing). Offline play was re-checked with 0.1.2: launch and quit now give up in a few seconds instead of about a minute. Both PCs run 0.1.2. A desktop (ZC-PC) and a laptop (ZC-LT), the laptop running the installed `.pext`, alternated on the same game through Drive up to revision 8. Details are in `notes/phase3-testing.md`, step 8. Fixed along the way in 0.1.1: unreadable black text in the set-up window on dark themes.
 - `scripts\pack.ps1` checks that `google-client.json` is present, finds Playnite's `Toolbox.exe`, builds in Release, and stages only what the plugin needs (no `Playnite.SDK.dll`, no Newtonsoft). It refuses to pack if the DLL versions and `extension.yaml` disagree, then packs `artifacts\SaveSync_<id>_0_1_0.pext` (9 files, about 140 KB).
 - One version for all projects, in `Directory.Build.props`.
 - The README has install steps (drag the `.pext` onto Playnite, sign in with the same Google account on every PC), troubleshooting (unverified-app screen, 7-day sign-ins while in Testing, logs, getting old versions back by hand), and how to pack.
