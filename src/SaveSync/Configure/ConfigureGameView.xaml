@@ -4,7 +4,13 @@
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
              mc:Ignorable="d"
-             d:DesignHeight="600" d:DesignWidth="760">
+             d:DesignHeight="600" d:DesignWidth="760"
+             TextElement.Foreground="{DynamicResource TextBrush}"
+             TextElement.FontFamily="{DynamicResource FontFamily}"
+             TextElement.FontSize="{DynamicResource FontSize}">
+    <!-- A window created by a plugin doesn't apply the theme's text style by itself (unlike Playnite's settings
+         window), so plain text would be black on a dark theme. Inherit the theme's text color, font and size;
+         DynamicResource falls back quietly if a theme lacks a key. -->
     <DockPanel Margin="16">
         <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,12,0,0">
             <Button Content="Save" Command="{Binding SaveCommand}" Padding="18,4" Margin="0,0,10,0" IsDefault="True"/>
