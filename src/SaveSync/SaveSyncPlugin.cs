@@ -46,6 +46,19 @@ namespace SaveSync
             Safely("starting up", () => Coordinator.OnApplicationStarted());
         }
 
+        public override void OnApplicationStopped(OnApplicationStoppedEventArgs args)
+        {
+            try
+            {
+                Coordinator.OnApplicationStopped();
+            }
+            catch (Exception e)
+            {
+                // No notifications while Playnite is closing; just log it.
+                logger.Error(e, "Syncer failed while finishing its background writes.");
+            }
+        }
+
         public override void OnGameStarting(OnGameStartingEventArgs args)
         {
             // Playnite waits for this method before starting the game, and setting CancelStartup stops the launch.

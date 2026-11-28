@@ -1,3 +1,4 @@
+using Playnite.SDK;
 using SaveSync.Core.Cloud;
 using SaveSync.GoogleDrive;
 using SaveSync.Settings;
@@ -12,7 +13,9 @@ namespace SaveSync.Services
     /// <summary>The Google sign-in, Drive client and Drive store for this Playnite session, created on first use.</summary>
     internal sealed class GoogleSession
     {
-        private static readonly HttpClient Http = GoogleHttp.CreateClient();
+        // Declared before Http: static fields initialize in order, and Http's trace uses the logger.
+        private static readonly ILogger logger = LogManager.GetLogger();
+        private static readonly HttpClient Http = GoogleHttp.CreateClient(message => logger.Debug(message));
 
         private readonly object gate = new object();
         private readonly string tokenPath;

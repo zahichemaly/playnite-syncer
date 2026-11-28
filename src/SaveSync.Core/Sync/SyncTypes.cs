@@ -41,6 +41,12 @@ namespace SaveSync.Core.Sync
         public string TempDirectory { get; set; } = Path.Combine(Path.GetTempPath(), "PlayniteSaveSync");
 
         public Func<DateTime> UtcNow { get; set; } = () => DateTime.UtcNow;
+
+        /// <summary>Receives one line per sync with how long each step took (for the log). Optional.</summary>
+        public Action<string> Log { get; set; }
+
+        /// <summary>Writes still running after a sync returned. Share one instance between engines.</summary>
+        public BackgroundWrites BackgroundWrites { get; set; } = new BackgroundWrites();
     }
 
     public sealed class SyncConflict

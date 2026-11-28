@@ -38,6 +38,10 @@ namespace SaveSync.GoogleDrive
         private readonly string rootParentId;
         private readonly ConcurrentDictionary<string, string> ids = new ConcurrentDictionary<string, string>(StringComparer.Ordinal);
 
+        // Folder IDs seen in a listing. Used like the cache, but kept apart so listings never report them back
+        // (a folder deleted elsewhere must disappear from the next listing).
+        private readonly ConcurrentDictionary<string, string> listedIds = new ConcurrentDictionary<string, string>(StringComparer.Ordinal);
+
         // IDs this store deleted: Drive's search can still return them for a few seconds.
         private readonly ConcurrentDictionary<string, bool> deleted = new ConcurrentDictionary<string, bool>(StringComparer.Ordinal);
         private readonly SemaphoreSlim createLock = new SemaphoreSlim(1, 1);
@@ -65,15 +69,44 @@ namespace SaveSync.GoogleDrive
                     return new string[0];
                 }
 
+                var folders = (await ListLiveChildrenAsync(root, cancel).ConfigureAwait(false)).Where(f => f.IsFolder).ToList();
+
+                // Remember each game folder's ID (the oldest if two PCs raced to create it, as FolderAsync picks),
+                // so the next sync of that game doesn't have to search for it.
+                foreach (var group in folders.GroupBy(f => f.Name, StringComparer.Ordinal))
+                {
+                    listedIds[Key(root, group.Key)] = Oldest(group).Id;
+                }
+
                 // Folders this process created moments ago may not be searchable yet; add them from the cache.
-                return (await ListLiveChildrenAsync(root, cancel).ConfigureAwait(false))
-                    .Where(f => f.IsFolder)
+                return folders
                     .Select(f => f.Name)
                     .Concat(CachedNamesIn(root))
                     .Where(SyncIds.IsValid)
                     .Distinct(StringComparer.Ordinal)
                     .OrderBy(n => n, StringComparer.Ordinal)
                     .ToList();
+            });
+        }
+
+        /// <summary>
+        /// Looks up the IDs the next launch and quit syncs of this game need (state.json, the sessions and snapshots
+        /// folders), so they don't have to.
+        /// </summary>
+        public Task PrepareAsync(string syncId, CancellationToken cancel)
+        {
+            return Fresh(async () =>
+            {
+                var game = await GameFolderAsync(syncId, false, cancel).ConfigureAwait(false);
+                if (game != null)
+                {
+                    await Task.WhenAll(
+                        FileIdAsync(game, StateFile, cancel),
+                        FolderAsync(game, SessionsFolder, false, cancel),
+                        FolderAsync(game, SnapshotsFolder, false, cancel)).ConfigureAwait(false);
+                }
+
+                return 0;
             });
         }
 
@@ -279,6 +312,12 @@ namespace SaveSync.GoogleDrive
                 return cached;
             }
 
+            if (listedIds.TryGetValue(key, out var listed))
+            {
+                ids[key] = listed;
+                return listed;
+            }
+
             var found = Oldest(await drive.FindFoldersAsync(name, parentId, cancel).ConfigureAwait(false));
             if (found == null && create)
             {
@@ -389,6 +428,7 @@ namespace SaveSync.GoogleDrive
             catch (DriveApiException e) when (e.StatusCode == 404)
             {
                 ids.Clear();
+                listedIds.Clear();
                 return await operation().ConfigureAwait(false);
             }
         }

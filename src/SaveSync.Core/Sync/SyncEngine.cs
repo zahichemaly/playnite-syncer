@@ -40,19 +40,41 @@ namespace SaveSync.Core.Sync
 
         public async Task<LaunchResult> BeforeLaunchAsync(SyncTarget target, ISyncPrompts prompts, CancellationToken cancel)
         {
+            var timer = new StepTimer();
+            try
+            {
+                return await BeforeLaunchCoreAsync(target, prompts, timer, cancel).ConfigureAwait(false);
+            }
+            finally
+            {
+                Log($"{target.SyncId}: launch sync steps: {timer}");
+            }
+        }
+
+        private async Task<LaunchResult> BeforeLaunchCoreAsync(SyncTarget target, ISyncPrompts prompts, StepTimer timer, CancellationToken cancel)
+        {
             var local = localStates.Load(target.SyncId);
             var manifest = SaveScanner.Scan(target.Roots, options.Limits, cancel);
+            timer.Done($"scan ({manifest.Files.Count} files)");
 
             CloudState remote;
             IReadOnlyList<SessionInfo> sessions;
             try
             {
-                remote = await Cloud(() => cloud.GetStateAsync(target.SyncId, cancel)).ConfigureAwait(false);
-                sessions = await Cloud(() => cloud.ListSessionsAsync(target.SyncId, cancel)).ConfigureAwait(false);
+                // Independent reads, so both requests go out at once.
+                var remoteRead = Cloud(() => cloud.GetStateAsync(target.SyncId, cancel));
+                var sessionsRead = Cloud(() => cloud.ListSessionsAsync(target.SyncId, cancel));
+                await Task.WhenAll(remoteRead, sessionsRead).ConfigureAwait(false);
+                remote = remoteRead.Result;
+                sessions = sessionsRead.Result;
+                timer.Done("cloud state and other PCs' markers");
             }
             catch (CloudUnavailableException e)
             {
-                return await PlayOfflineOrCancelAsync(target, prompts, local, e).ConfigureAwait(false);
+                timer.Done("cloud failed");
+                var offline = await PlayOfflineOrCancelAsync(target, prompts, local, e).ConfigureAwait(false);
+                timer.Done("offline dialog");
+                return offline;
             }
 
             var now = options.UtcNow();
@@ -60,9 +82,14 @@ namespace SaveSync.Core.Sync
                 .Where(s => !string.Equals(s.Machine, options.MachineName, StringComparison.OrdinalIgnoreCase)
                             && now - s.StartedUtc < options.SessionStaleAfter)
                 .ToList();
-            if (otherPcs.Count > 0 && !await prompts.ConfirmPlayWhileActiveElsewhereAsync(target, otherPcs).ConfigureAwait(false))
+            if (otherPcs.Count > 0)
             {
-                return new LaunchResult { Outcome = LaunchOutcome.Cancelled, Remote = remote };
+                var playAnyway = await prompts.ConfirmPlayWhileActiveElsewhereAsync(target, otherPcs).ConfigureAwait(false);
+                timer.Done("other-PC dialog");
+                if (!playAnyway)
+                {
+                    return new LaunchResult { Outcome = LaunchOutcome.Cancelled, Remote = remote };
+                }
             }
 
             var result = new LaunchResult { Remote = remote };
@@ -87,7 +114,7 @@ namespace SaveSync.Core.Sync
                         break;
 
                     case LaunchDecision.Download:
-                        result.BackupPath = await DownloadAsync(target, remote, local, cancel).ConfigureAwait(false);
+                        result.BackupPath = await DownloadAsync(target, remote, local, timer, cancel).ConfigureAwait(false);
                         result.Outcome = LaunchOutcome.Downloaded;
                         break;
 
@@ -100,6 +127,7 @@ namespace SaveSync.Core.Sync
                             Remote = remote,
                             Base = local,
                         }).ConfigureAwait(false);
+                        timer.Done("conflict dialog");
 
                         if (choice == LaunchConflictChoice.CancelLaunch)
                         {
@@ -108,7 +136,7 @@ namespace SaveSync.Core.Sync
 
                         if (choice == LaunchConflictChoice.UseCloud)
                         {
-                            result.BackupPath = await DownloadAsync(target, remote, local, cancel).ConfigureAwait(false);
+                            result.BackupPath = await DownloadAsync(target, remote, local, timer, cancel).ConfigureAwait(false);
                             result.Outcome = LaunchOutcome.Downloaded;
                         }
                         else
@@ -127,23 +155,50 @@ namespace SaveSync.Core.Sync
             catch (CloudUnavailableException e)
             {
                 // Only reachable while downloading, which leaves the local saves untouched until the download is complete.
-                return await PlayOfflineOrCancelAsync(target, prompts, local, e).ConfigureAwait(false);
+                timer.Done("download failed");
+                var offline = await PlayOfflineOrCancelAsync(target, prompts, local, e).ConfigureAwait(false);
+                timer.Done("offline dialog");
+                return offline;
             }
 
-            await BeginSessionAsync(target, local, cancel).ConfigureAwait(false);
+            BeginSession(target, local);
+            timer.Done("start writing this PC's marker");
             return result;
         }
 
         public async Task<ExitResult> AfterExitAsync(SyncTarget target, ISyncPrompts prompts, CancellationToken cancel)
         {
+            var timer = new StepTimer();
+            try
+            {
+                return await AfterExitCoreAsync(target, prompts, timer, cancel).ConfigureAwait(false);
+            }
+            finally
+            {
+                Log($"{target.SyncId}: quit sync steps: {timer}");
+            }
+        }
+
+        private async Task<ExitResult> AfterExitCoreAsync(SyncTarget target, ISyncPrompts prompts, StepTimer timer, CancellationToken cancel)
+        {
+            // The launch's marker write must land before this sync removes the marker, and the previous quit's
+            // clean-up should be done before this one starts its own. Usually long finished.
+            if (!await options.BackgroundWrites.WaitAsync(target.SyncId).ConfigureAwait(false))
+            {
+                Log($"{target.SyncId}: earlier background writes were still running; going on without them.");
+            }
+
+            timer.Done("wait for background writes");
             var local = localStates.Load(target.SyncId);
             var manifest = SaveScanner.Scan(target.Roots, options.Limits, cancel);
+            timer.Done($"scan ({manifest.Files.Count} files)");
 
             try
             {
                 for (var attempt = 1; ; attempt++)
                 {
                     var remote = await Cloud(() => cloud.GetStateAsync(target.SyncId, cancel)).ConfigureAwait(false);
+                    timer.Done("cloud state");
                     var verdict = SyncDecisions.AfterExit(manifest, local, remote);
 
                     if (verdict.Decision == ExitDecision.NoChanges)
@@ -154,7 +209,8 @@ namespace SaveSync.Core.Sync
                         }
 
                         local.PendingUpload = false;
-                        await EndSessionAsync(target, local, cancel).ConfigureAwait(false);
+                        EndSession(target, local);
+                        timer.Done("start removing this PC's marker");
                         return new ExitResult { Outcome = ExitOutcome.NoChanges };
                     }
 
@@ -168,18 +224,21 @@ namespace SaveSync.Core.Sync
                             Remote = remote,
                             Base = local,
                         }).ConfigureAwait(false);
+                        timer.Done("conflict dialog");
 
                         if (choice == ExitConflictChoice.DecideLater)
                         {
                             local.PendingUpload = true;
-                            await EndSessionAsync(target, local, cancel).ConfigureAwait(false);
+                            EndSession(target, local);
+                            timer.Done("start removing this PC's marker");
                             return new ExitResult { Outcome = ExitOutcome.Deferred };
                         }
 
                         if (choice == ExitConflictChoice.TakeCloud)
                         {
-                            var backup = await DownloadAsync(target, remote, local, cancel).ConfigureAwait(false);
-                            await EndSessionAsync(target, local, cancel).ConfigureAwait(false);
+                            var backup = await DownloadAsync(target, remote, local, timer, cancel).ConfigureAwait(false);
+                            EndSession(target, local);
+                            timer.Done("start removing this PC's marker");
                             return new ExitResult { Outcome = ExitOutcome.TookCloud, BackupPath = backup };
                         }
 
@@ -188,8 +247,9 @@ namespace SaveSync.Core.Sync
 
                     try
                     {
-                        var uploaded = await UploadAsync(target, remote, local, cancel).ConfigureAwait(false);
-                        await EndSessionAsync(target, local, cancel).ConfigureAwait(false);
+                        var uploaded = await UploadAsync(target, remote, local, timer, cancel).ConfigureAwait(false);
+                        EndSession(target, local);
+                        timer.Done("start removing this PC's marker");
                         return new ExitResult { Outcome = ExitOutcome.Uploaded, Uploaded = uploaded };
                     }
                     catch (RemoteChangedException e)
@@ -201,15 +261,17 @@ namespace SaveSync.Core.Sync
                         }
 
                         local.PendingUpload = true;
-                        await EndSessionAsync(target, local, cancel).ConfigureAwait(false);
+                        EndSession(target, local);
                         return new ExitResult { Outcome = ExitOutcome.Deferred, Error = e };
                     }
                 }
             }
             catch (CloudUnavailableException e)
             {
+                timer.Done("cloud failed");
                 local.PendingUpload = manifest.ContentHash != local.BaseHash;
-                await EndSessionAsync(target, local, cancel).ConfigureAwait(false);
+                EndSession(target, local);
+                timer.Done("start removing this PC's marker");
                 return new ExitResult { Outcome = ExitOutcome.CloudUnavailable, Error = e };
             }
         }
@@ -221,22 +283,32 @@ namespace SaveSync.Core.Sync
         /// </summary>
         public async Task<DownloadResult> DownloadLatestAsync(SyncTarget target, CancellationToken cancel)
         {
-            var local = localStates.Load(target.SyncId);
-            var remote = await Cloud(() => cloud.GetStateAsync(target.SyncId, cancel)).ConfigureAwait(false);
-            if (remote == null)
+            var timer = new StepTimer();
+            try
             {
-                return new DownloadResult { NothingInCloud = true };
-            }
+                var local = localStates.Load(target.SyncId);
+                var remote = await Cloud(() => cloud.GetStateAsync(target.SyncId, cancel)).ConfigureAwait(false);
+                timer.Done("cloud state");
+                if (remote == null)
+                {
+                    return new DownloadResult { NothingInCloud = true };
+                }
 
-            var manifest = SaveScanner.Scan(target.Roots, options.Limits, cancel);
-            if (manifest.ContentHash == remote.ContentHash)
+                var manifest = SaveScanner.Scan(target.Roots, options.Limits, cancel);
+                timer.Done($"scan ({manifest.Files.Count} files)");
+                if (manifest.ContentHash == remote.ContentHash)
+                {
+                    SetBase(local, remote);
+                    return new DownloadResult { Remote = remote, AlreadyUpToDate = true };
+                }
+
+                var backup = await DownloadAsync(target, remote, local, timer, cancel).ConfigureAwait(false);
+                return new DownloadResult { Remote = remote, BackupPath = backup };
+            }
+            finally
             {
-                SetBase(local, remote);
-                return new DownloadResult { Remote = remote, AlreadyUpToDate = true };
+                Log($"{target.SyncId}: download steps: {timer}");
             }
-
-            var backup = await DownloadAsync(target, remote, local, cancel).ConfigureAwait(false);
-            return new DownloadResult { Remote = remote, BackupPath = backup };
         }
 
         private async Task<LaunchResult> PlayOfflineOrCancelAsync(SyncTarget target, ISyncPrompts prompts, LocalSyncState local, Exception error)
@@ -253,7 +325,7 @@ namespace SaveSync.Core.Sync
         }
 
         /// <summary>Downloads the whole snapshot first, then backs up and replaces the local saves. Returns the backup path.</summary>
-        private async Task<string> DownloadAsync(SyncTarget target, CloudState remote, LocalSyncState local, CancellationToken cancel)
+        private async Task<string> DownloadAsync(SyncTarget target, CloudState remote, LocalSyncState local, StepTimer timer, CancellationToken cancel)
         {
             Directory.CreateDirectory(options.TempDirectory);
             var zipPath = Path.Combine(options.TempDirectory, "download-" + Guid.NewGuid().ToString("N") + ".zip");
@@ -262,15 +334,18 @@ namespace SaveSync.Core.Sync
                 using (var file = new FileStream(zipPath, FileMode.Create, FileAccess.Write, FileShare.None))
                 {
                     await Cloud(() => cloud.DownloadSnapshotAsync(target.SyncId, remote.Snapshot, remote.SnapshotRef, file, cancel)).ConfigureAwait(false);
+                    timer.Done($"download ({file.Length} bytes)");
                 }
 
                 var backup = backups.Backup(target.SyncId, target.Roots, "before-download", options.UtcNow(), options.Limits, cancel);
+                timer.Done("backup");
 
                 using (var file = new FileStream(zipPath, FileMode.Open, FileAccess.Read, FileShare.Read))
                 {
                     SnapshotArchive.Restore(file, target.Roots, remote.ContentHash, options.TempDirectory, cancel);
                 }
 
+                timer.Done("restore");
                 SetBase(local, remote);
                 return backup;
             }
@@ -284,7 +359,7 @@ namespace SaveSync.Core.Sync
         /// Zips and uploads the local saves as revision parent+1. state.json is written last, and only if no other PC
         /// committed since <paramref name="parent"/> was read; otherwise <see cref="RemoteChangedException"/>.
         /// </summary>
-        private async Task<CloudState> UploadAsync(SyncTarget target, CloudState parent, LocalSyncState local, CancellationToken cancel)
+        private async Task<CloudState> UploadAsync(SyncTarget target, CloudState parent, LocalSyncState local, StepTimer timer, CancellationToken cancel)
         {
             var now = options.UtcNow();
             var revision = (parent?.Revision ?? 0) + 1;
@@ -305,13 +380,16 @@ namespace SaveSync.Core.Sync
                     manifest = SnapshotArchive.Create(target.Roots, options.Limits, file, cancel);
                 }
 
+                timer.Done("zip");
                 string reference;
                 using (var file = new FileStream(zipPath, FileMode.Open, FileAccess.Read, FileShare.Read))
                 {
                     reference = await Cloud(() => cloud.UploadSnapshotAsync(target.SyncId, name, file, cancel)).ConfigureAwait(false);
+                    timer.Done($"upload ({file.Length} bytes)");
                 }
 
                 var current = await Cloud(() => cloud.GetStateAsync(target.SyncId, cancel)).ConfigureAwait(false);
+                timer.Done("re-check cloud state");
                 if ((current?.Revision ?? 0) != (parent?.Revision ?? 0))
                 {
                     await BestEffort(() => cloud.DeleteSnapshotAsync(target.SyncId, name, cancel)).ConfigureAwait(false);
@@ -331,6 +409,7 @@ namespace SaveSync.Core.Sync
                     Machine = options.MachineName,
                 };
                 await Cloud(() => cloud.PutStateAsync(target.SyncId, state, cancel)).ConfigureAwait(false);
+                timer.Done("write cloud state");
 
                 local.BaseRevision = revision;
                 local.BaseHash = manifest.ContentHash;
@@ -338,7 +417,9 @@ namespace SaveSync.Core.Sync
                 local.LastSyncUtc = now;
                 localStates.Save(local);
 
-                await PruneSnapshotsAsync(target.SyncId, name, cancel).ConfigureAwait(false);
+                // Deleting old versions is clean-up nothing waits for: run it after this sync returns.
+                options.BackgroundWrites.Run(target.SyncId, () => PruneSnapshotsAsync(target.SyncId, name, CancellationToken.None));
+                timer.Done("start deleting old versions");
                 return state;
             }
             finally
@@ -376,19 +457,30 @@ namespace SaveSync.Core.Sync
             localStates.Save(local);
         }
 
-        private Task BeginSessionAsync(SyncTarget target, LocalSyncState local, CancellationToken cancel)
+        /// <summary>
+        /// Marks the session open locally, and starts writing this PC's "playing now" marker without waiting for it:
+        /// the game doesn't need it, and creating a file in Google Drive takes over a second. The quit sync waits for
+        /// the write (see <see cref="BackgroundWrites"/>) before it removes the marker.
+        /// </summary>
+        private void BeginSession(SyncTarget target, LocalSyncState local)
         {
             local.SessionOpen = true;
             localStates.Save(local);
             var session = new SessionInfo { Machine = options.MachineName, StartedUtc = options.UtcNow(), GameName = target.GameName };
-            return BestEffort(() => cloud.PutSessionAsync(target.SyncId, session, cancel));
+
+            // Not the launch's cancellation token: the launch has finished by the time this write completes.
+            options.BackgroundWrites.Run(target.SyncId, () => BestEffort(() => cloud.PutSessionAsync(target.SyncId, session, CancellationToken.None)));
         }
 
-        private Task EndSessionAsync(SyncTarget target, LocalSyncState local, CancellationToken cancel)
+        /// <summary>
+        /// Marks the session closed locally, and removes this PC's "playing now" marker in the background: nothing
+        /// waits for it. It runs after this game's earlier background writes, and before the next launch's marker.
+        /// </summary>
+        private void EndSession(SyncTarget target, LocalSyncState local)
         {
             local.SessionOpen = false;
             localStates.Save(local);
-            return BestEffort(() => cloud.DeleteSessionAsync(target.SyncId, options.MachineName, cancel));
+            options.BackgroundWrites.Run(target.SyncId, () => BestEffort(() => cloud.DeleteSessionAsync(target.SyncId, options.MachineName, CancellationToken.None)));
         }
 
         internal static long ParseRevision(string snapshotName)
@@ -397,6 +489,18 @@ namespace SaveSync.Core.Sync
             return match.Success && long.TryParse(match.Groups[1].Value, NumberStyles.None, CultureInfo.InvariantCulture, out var revision)
                 ? revision
                 : -1;
+        }
+
+        private void Log(string message)
+        {
+            try
+            {
+                options.Log?.Invoke(message);
+            }
+            catch (Exception)
+            {
+                // Logging must never fail a sync.
+            }
         }
 
         private static async Task<T> Cloud<T>(Func<Task<T>> call)

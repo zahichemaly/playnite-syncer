@@ -133,7 +133,26 @@ namespace SaveSync.Core.Tests.Support
 
         public Task PutConfigAsync(GameSyncConfig config, CancellationToken cancel) { Check(); return inner.PutConfigAsync(config, cancel); }
 
-        public Task<CloudState> GetStateAsync(string syncId, CancellationToken cancel) { Check(); return inner.GetStateAsync(syncId, cancel); }
+        /// <summary>While set and not completed, state reads wait for it (to see what runs alongside them).</summary>
+        public TaskCompletionSource<bool> HoldStateReads { get; set; }
+
+        /// <summary>While set and not completed, "playing now" marker writes wait for it (a slow Drive).</summary>
+        public TaskCompletionSource<bool> HoldSessionWrites { get; set; }
+
+        public int SessionListings { get; private set; }
+
+        public int Preparations { get; private set; }
+
+        public async Task<CloudState> GetStateAsync(string syncId, CancellationToken cancel)
+        {
+            Check();
+            if (HoldStateReads != null)
+            {
+                await HoldStateReads.Task;
+            }
+
+            return await inner.GetStateAsync(syncId, cancel);
+        }
 
         public Task PutStateAsync(string syncId, CloudState state, CancellationToken cancel)
         {
@@ -167,11 +186,44 @@ namespace SaveSync.Core.Tests.Support
 
         public Task DeleteSnapshotAsync(string syncId, string name, CancellationToken cancel) { Check(); return inner.DeleteSnapshotAsync(syncId, name, cancel); }
 
-        public Task PutSessionAsync(string syncId, SessionInfo session, CancellationToken cancel) { Check(); return inner.PutSessionAsync(syncId, session, cancel); }
+        public async Task PutSessionAsync(string syncId, SessionInfo session, CancellationToken cancel)
+        {
+            Check();
+            if (HoldSessionWrites != null)
+            {
+                await HoldSessionWrites.Task;
+            }
 
-        public Task DeleteSessionAsync(string syncId, string machine, CancellationToken cancel) { Check(); return inner.DeleteSessionAsync(syncId, machine, cancel); }
+            await inner.PutSessionAsync(syncId, session, cancel);
+        }
 
-        public Task<IReadOnlyList<SessionInfo>> ListSessionsAsync(string syncId, CancellationToken cancel) { Check(); return inner.ListSessionsAsync(syncId, cancel); }
+        /// <summary>While set and not completed, marker removals wait for it (a slow Drive).</summary>
+        public TaskCompletionSource<bool> HoldSessionDeletes { get; set; }
+
+        public async Task DeleteSessionAsync(string syncId, string machine, CancellationToken cancel)
+        {
+            Check();
+            if (HoldSessionDeletes != null)
+            {
+                await HoldSessionDeletes.Task;
+            }
+
+            await inner.DeleteSessionAsync(syncId, machine, cancel);
+        }
+
+        public Task<IReadOnlyList<SessionInfo>> ListSessionsAsync(string syncId, CancellationToken cancel)
+        {
+            Check();
+            SessionListings++;
+            return inner.ListSessionsAsync(syncId, cancel);
+        }
+
+        public Task PrepareAsync(string syncId, CancellationToken cancel)
+        {
+            Check();
+            Preparations++;
+            return inner.PrepareAsync(syncId, cancel);
+        }
 
         private void Check()
         {
@@ -203,6 +255,8 @@ namespace SaveSync.Core.Tests.Support
                 TempDirectory = Path.Combine(data, "temp"),
                 UtcNow = () => clock.Now,
                 SnapshotsToKeep = snapshotsToKeep,
+                Log = LogLines.Add,
+                BackgroundWrites = BackgroundWrites,
             });
             Target = new SyncTarget(GameSyncId, "Test Game", new[] { new ResolvedRoot(SavesDirectory) });
         }
@@ -220,6 +274,11 @@ namespace SaveSync.Core.Tests.Support
         public SyncTarget Target { get; }
 
         public ScriptedPrompts Prompts { get; } = new ScriptedPrompts();
+
+        public BackgroundWrites BackgroundWrites { get; } = new BackgroundWrites();
+
+        /// <summary>What the engine logged (its step timings).</summary>
+        public System.Collections.Generic.List<string> LogLines { get; } = new System.Collections.Generic.List<string>();
 
         public LocalSyncState State => LocalStates.Load(GameSyncId);
 

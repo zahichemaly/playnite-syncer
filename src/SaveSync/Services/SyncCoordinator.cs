@@ -39,6 +39,9 @@ namespace SaveSync.Services
         // link it without asking Drive every time.
         private volatile HashSet<string> cloudGameIds;
 
+        // Marker writes that finish after the game has started; the quit sync waits for them.
+        private readonly BackgroundWrites backgroundWrites = new BackgroundWrites();
+
         public SyncCoordinator(IPlayniteAPI api, GoogleSession google, Func<SaveSyncSettings> settings, string dataDirectory)
         {
             this.api = api;
@@ -113,6 +116,8 @@ namespace SaveSync.Services
                 return;
             }
 
+            // The whole wait the user sees, including Playnite's progress dialog; the engine logs its own steps.
+            var watch = Stopwatch.StartNew();
             ProgressOutcome<LaunchResult> outcome;
             while (true)
             {
@@ -148,7 +153,7 @@ namespace SaveSync.Services
                 return;
             }
 
-            logger.Info($"{game.Name}: before launch → {outcome.Value.Outcome}.");
+            logger.Info($"{game.Name}: before launch → {outcome.Value.Outcome} ({watch.ElapsedMilliseconds} ms in all).");
             if (!outcome.Value.ProceedWithLaunch)
             {
                 args.CancelStartup = true;
@@ -190,12 +195,40 @@ namespace SaveSync.Services
             }
         }
 
+        /// <summary>
+        /// Playnite is closing: give the background writes (removing the "playing now" marker, deleting old versions)
+        /// a few seconds to finish, so quitting a game and then Playnite right away doesn't leave a marker behind.
+        /// </summary>
+        public void OnApplicationStopped()
+        {
+            var watch = Stopwatch.StartNew();
+            var finished = Task.Run(() => backgroundWrites.WaitAllAsync(TimeSpan.FromSeconds(5))).Result;
+            if (watch.ElapsedMilliseconds > 50 || !finished)
+            {
+                logger.Info($"Waited {watch.ElapsedMilliseconds} ms for background writes at shutdown" + (finished ? "." : "; some didn't finish."));
+            }
+        }
+
         public async Task RefreshCloudGameIdsAsync()
         {
             try
             {
-                var ids = await Google.Store.ListGameIdsAsync(CancellationToken.None).ConfigureAwait(false);
+                var store = Google.Store;
+                var ids = await store.ListGameIdsAsync(CancellationToken.None).ConfigureAwait(false);
                 cloudGameIds = new HashSet<string>(ids, StringComparer.Ordinal);
+
+                // Look up what each set-up game's next launch needs now, so clicking Play doesn't wait for it.
+                foreach (var syncId in Links.All().Where(l => l.IsActive && cloudGameIds.Contains(l.SyncId)).Select(l => l.SyncId).Distinct())
+                {
+                    try
+                    {
+                        await store.PrepareAsync(syncId, CancellationToken.None).ConfigureAwait(false);
+                    }
+                    catch (Exception e)
+                    {
+                        logger.Warn(e, $"{syncId}: couldn't look up its files in Google Drive ahead of time.");
+                    }
+                }
             }
             catch (Exception e)
             {
@@ -369,6 +402,8 @@ namespace SaveSync.Services
                     MachineName = MachineName,
                     SnapshotsToKeep = current.SnapshotsToKeep,
                     TempDirectory = Path.Combine(dataDirectory, "temp"),
+                    Log = message => logger.Info(message),
+                    BackgroundWrites = backgroundWrites,
                 });
         }
 

@@ -46,5 +46,11 @@ namespace SaveSync.Core.Cloud
         Task DeleteSessionAsync(string syncId, string machine, CancellationToken cancel);
 
         Task<IReadOnlyList<SessionInfo>> ListSessionsAsync(string syncId, CancellationToken cancel);
+
+        /// <summary>
+        /// Optional speed-up, run in the background: looks up whatever the next launch and quit syncs of this game
+        /// need, so they don't have to. Nothing depends on it having run.
+        /// </summary>
+        Task PrepareAsync(string syncId, CancellationToken cancel);
     }
 }

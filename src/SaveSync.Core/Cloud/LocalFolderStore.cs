@@ -131,6 +131,9 @@ namespace SaveSync.Core.Cloud
             return Task.FromResult(sessions);
         }
 
+        /// <summary>Nothing to look up: paths are known.</summary>
+        public Task PrepareAsync(string syncId, CancellationToken cancel) => Task.FromResult(0);
+
         private string GameDir(string syncId)
         {
             SyncIds.Validate(syncId);

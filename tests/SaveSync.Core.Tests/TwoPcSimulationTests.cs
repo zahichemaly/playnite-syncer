@@ -39,6 +39,164 @@ namespace SaveSync.Core.Tests
         public void Dispose() => temp.Dispose();
 
         [Fact]
+        public async Task EachSync_LogsHowLongItsStepsTook()
+        {
+            a.WriteSave("slot1.sav", "A: chapter 1");
+            await a.LaunchAsync();
+            await a.ExitAsync();
+            await b.LaunchAsync();
+
+            var launch = a.LogLines[0];
+            Assert.StartsWith(TestPc.GameSyncId + ": launch sync steps: scan (1 files) ", launch);
+            Assert.Contains("cloud state and other PCs' markers", launch);
+            Assert.Contains("start writing this PC's marker", launch);
+            Assert.Contains("; total ", launch);
+
+            var quit = a.LogLines[1];
+            Assert.StartsWith(TestPc.GameSyncId + ": quit sync steps: wait for background writes ", quit);
+            Assert.Contains("scan (1 files)", quit);
+            Assert.Contains("zip", quit);
+            Assert.Contains("upload (", quit);
+            Assert.Contains("write cloud state", quit);
+            Assert.Contains("start deleting old versions", quit);
+            Assert.Contains("start removing this PC's marker", quit);
+
+            Assert.Contains("download (", b.LogLines.Single());
+            Assert.Contains("restore", b.LogLines.Single());
+        }
+
+        [Fact]
+        public async Task Launch_DoesNotWaitForTheMarkerWrite_ButQuitDoes()
+        {
+            a.WriteSave("slot1.sav", "A: chapter 1");
+            await a.LaunchAsync();
+            await a.ExitAsync();
+
+            // Drive is slow to create the "playing now" marker.
+            cloud.HoldSessionWrites = new TaskCompletionSource<bool>();
+            var launch = await a.LaunchAsync();
+            Assert.Equal(LaunchOutcome.UpToDate, launch.Outcome);
+            Assert.Empty(await folder.ListSessionsAsync(TestPc.GameSyncId, CancellationToken.None));
+
+            // Quitting waits for the marker before removing it, so no marker is left behind.
+            var quit = a.ExitAsync();
+            await Task.Delay(50);
+            Assert.False(quit.IsCompleted);
+
+            cloud.HoldSessionWrites.SetResult(true);
+            Assert.Equal(ExitOutcome.NoChanges, (await quit).Outcome);
+            Assert.True(await a.BackgroundWrites.WaitAsync(TestPc.GameSyncId));
+            Assert.Empty(await folder.ListSessionsAsync(TestPc.GameSyncId, CancellationToken.None));
+        }
+
+        [Fact]
+        public async Task Quit_DoesNotWaitForTheCleanUp()
+        {
+            a.WriteSave("slot1.sav", "A: chapter 1");
+            await a.LaunchAsync();
+            Assert.Single(await folder.ListSessionsAsync(TestPc.GameSyncId, CancellationToken.None));
+
+            // Drive is slow to remove the marker: the upload is done anyway.
+            cloud.HoldSessionDeletes = new TaskCompletionSource<bool>();
+            Assert.Equal(ExitOutcome.Uploaded, (await a.ExitAsync()).Outcome);
+            Assert.Single(await folder.ListSessionsAsync(TestPc.GameSyncId, CancellationToken.None));
+
+            cloud.HoldSessionDeletes.SetResult(true);
+            Assert.True(await a.BackgroundWrites.WaitAsync(TestPc.GameSyncId));
+            Assert.Empty(await folder.ListSessionsAsync(TestPc.GameSyncId, CancellationToken.None));
+        }
+
+        [Fact]
+        public async Task AQuickRelaunch_KeepsItsMarker()
+        {
+            a.WriteSave("slot1.sav", "A: chapter 1");
+            await a.LaunchAsync();
+
+            // The quit's marker removal is still running when the game is launched again.
+            cloud.HoldSessionDeletes = new TaskCompletionSource<bool>();
+            await a.ExitAsync();
+            Assert.Equal(LaunchOutcome.UpToDate, (await a.LaunchAsync()).Outcome);
+
+            // The removal finishes first, then the new marker is written: the new session keeps its marker.
+            cloud.HoldSessionDeletes.SetResult(true);
+            Assert.True(await a.BackgroundWrites.WaitAsync(TestPc.GameSyncId));
+            Assert.Equal("PC-A", (await folder.ListSessionsAsync(TestPc.GameSyncId, CancellationToken.None)).Single().Machine);
+        }
+
+        [Fact]
+        public async Task OldVersions_AreDeletedAfterTheQuitSync()
+        {
+            for (var i = 1; i <= 5; i++)
+            {
+                a.WriteSave("slot1.sav", "A: chapter " + i);
+                await a.LaunchAsync();
+                await a.ExitAsync();
+            }
+
+            Assert.True(await a.BackgroundWrites.WaitAsync(TestPc.GameSyncId));
+            Assert.Equal(3, (await folder.ListSnapshotsAsync(TestPc.GameSyncId, CancellationToken.None)).Count);
+        }
+
+        [Fact]
+        public async Task ClosingPlaynite_WaitsForBackgroundWrites_ButNotForever()
+        {
+            a.WriteSave("slot1.sav", "A: chapter 1");
+            await a.LaunchAsync();
+            cloud.HoldSessionDeletes = new TaskCompletionSource<bool>();
+            await a.ExitAsync();
+
+            Assert.False(await a.BackgroundWrites.WaitAllAsync(TimeSpan.FromMilliseconds(50)));
+
+            cloud.HoldSessionDeletes.SetResult(true);
+            Assert.True(await a.BackgroundWrites.WaitAllAsync(TimeSpan.FromSeconds(5)));
+            Assert.Empty(await folder.ListSessionsAsync(TestPc.GameSyncId, CancellationToken.None));
+        }
+
+        [Fact]
+        public async Task AMarkerWriteThatNeverFinishes_DoesNotBlockTheQuitSyncForever()
+        {
+            a.WriteSave("slot1.sav", "A: chapter 1");
+            a.BackgroundWrites.MaxWait = TimeSpan.FromMilliseconds(100);
+            cloud.HoldSessionWrites = new TaskCompletionSource<bool>();
+            await a.LaunchAsync();
+
+            a.WriteSave("slot1.sav", "A: chapter 2");
+            var quit = await a.ExitAsync();
+
+            Assert.Equal(ExitOutcome.Uploaded, quit.Outcome);
+            Assert.Contains(a.LogLines, line => line.Contains("still running"));
+        }
+
+        [Fact]
+        public async Task Launch_ReadsTheCloudStateAndTheMarkersAtTheSameTime()
+        {
+            a.WriteSave("slot1.sav", "A: chapter 1");
+            cloud.HoldStateReads = new TaskCompletionSource<bool>();
+
+            var launch = a.LaunchAsync();
+
+            // The state read is held, yet the markers were already listed.
+            Assert.Equal(1, cloud.SessionListings);
+            Assert.False(launch.IsCompleted);
+
+            cloud.HoldStateReads.SetResult(true);
+            Assert.Equal(LaunchOutcome.NoCloudCopy, (await launch).Outcome);
+        }
+
+        [Fact]
+        public async Task OfflineLaunch_StillLogsItsSteps()
+        {
+            a.WriteSave("slot1.sav", "A: chapter 1");
+            cloud.Offline = true;
+            a.Prompts.PlayOffline = true;
+
+            await a.LaunchAsync();
+
+            Assert.Contains("cloud failed", a.LogLines.Single());
+            Assert.Contains("offline dialog", a.LogLines.Single());
+        }
+
+        [Fact]
         public async Task AlternatingPlay_FollowsTheSavesBetweenPcs()
         {
             // A has played before installing the plugin.
