@@ -13,9 +13,6 @@ name: Release
 on:
   push:
     tags: ['v*']
-    # TEMPORARY: dry runs from this branch before it's merged (Run workflow only works on main).
-    # Pushes to a branch never publish: the release job only runs for tags. Remove before merging into main.
-    branches: ['release-workflow']
   workflow_dispatch:
 
 permissions:
