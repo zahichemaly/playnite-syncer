@@ -43,7 +43,7 @@
             </Grid>
 
             <TextBlock TextWrapping="Wrap" Opacity="0.7"
-                       Text="To sync a game, right-click it → Save Sync → Set up save sync…, and choose the folder where it keeps its saves."/>
+                       Text="To sync a game, right-click it → Syncer → Set up save sync…, and choose the folder where it keeps its saves."/>
         </StackPanel>
     </ScrollViewer>
 </UserControl>

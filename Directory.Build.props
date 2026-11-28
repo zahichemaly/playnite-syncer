@@ -1,0 +1,6 @@
+<Project>
+  <!-- One version for every project. Keep it equal to Version in src/SaveSync/extension.yaml (scripts/pack.ps1 checks). -->
+  <PropertyGroup>
+    <Version>0.1.0</Version>
+  </PropertyGroup>
+</Project>

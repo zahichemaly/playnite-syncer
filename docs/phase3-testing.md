@@ -1,25 +1,25 @@
 # Phase 3: testing the plugin in Playnite
 
-Phase 3 connects the sync engine to Playnite. Everything below happens in Playnite with a real game. Save Sync writes what it does to Playnite's `extensions.log` (lines like `before launch → Downloaded`), so Claude can check each step afterwards.
+Phase 3 connects the sync engine to Playnite. Everything below happens in Playnite with a real game. Syncer writes what it does to Playnite's `extensions.log` (lines like `before launch → Downloaded`), so Claude can check each step afterwards.
 
 Pick a game whose save folder you know, ideally one with **local** saves (not cloud-only like most online games). If you're unsure where a game saves, [PCGamingWiki](https://www.pcgamingwiki.com) lists it under "Save game data location".
 
 ## 1. Settings
 
-Open the main menu → **Add-ons…** → **Extensions settings** → **Generic** → **Save Sync**. You can also use **Extensions → Save Sync → Settings…**.
+Open the main menu → **Add-ons…** → **Extensions settings** → **Generic** → **Syncer**. You can also use **Extensions → Syncer → Settings…**.
 
 - [ ] It says **Signed in as** your account, and **Google client: loaded from google-client.json**.
 - [ ] The options show: Google Drive folder, this PC's name, versions to keep, local backups, wait after closing.
 
 ## 2. Set up a game
 
-Right-click the game → **Save Sync → Set up save sync…**
+Right-click the game → **Syncer → Set up save sync…**
 
 - [ ] The sync ID is filled in. For a Steam game it's `steam-<app id>`; for a game you added yourself, it's `custom-<name>`.
 - [ ] **Add folder…**: pick the save folder. The path turns into a placeholder form, e.g. `%APPDATA%\…` or `{InstallDir}\…`.
 - [ ] **Check files** lists the save files and their total size.
 - [ ] **Save** closes the window. In Google Drive, `PlayniteSaveSync/<sync ID>/game.json` appears.
-- [ ] Right-click the game again. The Save Sync menu now shows: Upload saves now, Download saves…, Change save folders…, Open local backups, Stop syncing.
+- [ ] Right-click the game again. The Syncer menu now shows: Upload saves now, Download saves…, Change save folders…, Open local backups, Stop syncing.
 
 ## 3. Play
 
@@ -54,10 +54,11 @@ Conflicts happen when two PCs change the saves. Do this when the second PC is se
 
 ## 8. Second PC
 
-1. Install the plugin the same way: copy `src\SaveSync\bin\Debug\net462` and add it as an external extension.
-2. Sign in from the settings.
-3. Then check:
-   - [ ] **A Steam game set up on the first PC:** just launch it. Save Sync offers "Google Drive has saves for … Sync this game on this PC too?" Choose **Sync it**, and the saves are downloaded before the game starts.
+1. Copy `artifacts\SaveSync_809b45c2-c7c2-4b23-8b7f-12302106fcda_0_1_0.pext` to the second PC, for example on a USB stick or through Google Drive. It's built by `scripts\pack.ps1`.
+2. On the second PC, drag it onto Playnite (or double-click it), confirm, and restart Playnite.
+3. Go to **Extensions → Syncer → Settings…** and sign in with **the same Google account** as on the first PC.
+4. Then check:
+   - [ ] **A Steam game set up on the first PC:** just launch it. Syncer offers "Google Drive has saves for … Sync this game on this PC too?" Choose **Sync it**, and the saves are downloaded before the game starts.
    - [ ] **A game you added yourself:** right-click → **Set up save sync…** → **Pick from Google Drive…** → choose it → **Save**.
    - [ ] **Alternate:** play on one PC, quit, play on the other. Each launch gets the other PC's progress.
 

@@ -30,7 +30,7 @@ namespace SaveSync.Common
 
     internal static class Ui
     {
-        public const string Caption = "Save Sync";
+        public const string Caption = "Syncer";
 
         /// <summary>
         /// Runs work on a background thread behind Playnite's progress dialog, which keeps Playnite responsive and

@@ -170,7 +170,7 @@ namespace SaveSync.GoogleDrive
                 var refreshToken = LoadRefreshToken();
                 if (refreshToken == null)
                 {
-                    throw new GoogleAuthException("Not signed in to Google. Sign in from Save Sync's settings (Add-ons → Extensions settings → Generic → Save Sync).");
+                    throw new GoogleAuthException("Not signed in to Google. Sign in from Syncer's settings (Add-ons → Extensions settings → Generic → Syncer).");
                 }
 
                 TokenResponse token;
@@ -338,7 +338,7 @@ namespace SaveSync.GoogleDrive
 
         private static async Task WriteResponseAsync(NetworkStream stream, string status, string message)
         {
-            var html = "<!doctype html><html><head><meta charset=\"utf-8\"><title>Save Sync</title></head>" +
+            var html = "<!doctype html><html><head><meta charset=\"utf-8\"><title>Syncer</title></head>" +
                        "<body style=\"font-family:sans-serif;margin:3em\"><p>" + WebUtility.HtmlEncode(message) + "</p></body></html>";
             var body = Encoding.UTF8.GetBytes(html);
             var header = Encoding.ASCII.GetBytes(

@@ -146,7 +146,7 @@ namespace SaveSync.Settings
 
         private void SignIn()
         {
-            var outcome = Ui.Run(api, "Save Sync: waiting for you to sign in to Google in your browser… (Cancel to stop waiting)", true,
+            var outcome = Ui.Run(api, "Syncer: waiting for you to sign in to Google in your browser… (Cancel to stop waiting)", true,
                 cancel => plugin.Google.SignInAsync(cancel));
             if (outcome.Canceled)
             {
@@ -172,7 +172,7 @@ namespace SaveSync.Settings
                 return;
             }
 
-            var outcome = Ui.Run(api, "Save Sync: signing out…", false, cancel => plugin.Google.SignOutAsync(cancel));
+            var outcome = Ui.Run(api, "Syncer: signing out…", false, cancel => plugin.Google.SignOutAsync(cancel));
             AccountStatus = outcome.Error == null ? "Not signed in." : "Sign-out failed: " + Ui.Describe(outcome.Error);
         }
     }

@@ -24,9 +24,9 @@ namespace SaveSync.Services
         {
             var choice = Ui.AskFromBackground(
                 api,
-                $"Save Sync couldn't check Google Drive for {target.GameName}:\n{Ui.Describe(error)}\n\n" +
+                $"Syncer couldn't check Google Drive for {target.GameName}:\n{Ui.Describe(error)}\n\n" +
                 "Play without syncing? Your saves are uploaded when you quit if Google Drive can be reached by then, " +
-                "or later from the game's Save Sync menu.",
+                "or later from the game's Syncer menu.",
                 MessageBoxImage.Warning,
                 "Play without syncing",
                 "Cancel launch");

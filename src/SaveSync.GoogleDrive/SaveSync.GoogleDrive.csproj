@@ -6,7 +6,6 @@
     <AssemblyName>SaveSync.GoogleDrive</AssemblyName>
     <RootNamespace>SaveSync.GoogleDrive</RootNamespace>
     <LangVersion>latest</LangVersion>
-    <Version>0.0.1</Version>
   </PropertyGroup>
 
   <ItemGroup>

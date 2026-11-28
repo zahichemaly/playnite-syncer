@@ -111,7 +111,7 @@ namespace SaveSync.Services
                 return;
             }
 
-            var outcome = Ui.Run(api, $"Save Sync: getting the latest saves for {game.Name}…", true,
+            var outcome = Ui.Run(api, $"Syncer: getting the latest saves for {game.Name}…", true,
                 cancel => CreateEngine().BeforeLaunchAsync(target, new PlaynitePrompts(api), cancel));
 
             if (outcome.Canceled)
@@ -124,7 +124,7 @@ namespace SaveSync.Services
             if (outcome.Error != null)
             {
                 logger.Error(outcome.Error, $"{game.Name}: launch sync failed.");
-                if (!StartAnyway("Save Sync couldn't sync the saves:\n" + Ui.Describe(outcome.Error)))
+                if (!StartAnyway("Syncer couldn't sync the saves:\n" + Ui.Describe(outcome.Error)))
                 {
                     args.CancelStartup = true;
                 }
@@ -230,7 +230,7 @@ namespace SaveSync.Services
             }
 
             // Not cancelable: stopping halfway through replacing save files is worse than waiting.
-            var outcome = Ui.Run(api, $"Save Sync: downloading the saves for {game.Name}…", false,
+            var outcome = Ui.Run(api, $"Syncer: downloading the saves for {game.Name}…", false,
                 cancel => CreateEngine().DownloadLatestAsync(target, cancel));
             if (outcome.Error != null)
             {
@@ -310,7 +310,7 @@ namespace SaveSync.Services
             {
                 logger.Warn(e, $"{game.Name}: couldn't resolve the save folders.");
                 target = null;
-                problem = $"Save Sync couldn't work out the save folders for {game.Name}:\n{e.Message}";
+                problem = $"Syncer couldn't work out the save folders for {game.Name}:\n{e.Message}";
                 return false;
             }
         }
@@ -323,7 +323,7 @@ namespace SaveSync.Services
                 return;
             }
 
-            var outcome = Ui.Run(api, $"Save Sync: uploading the saves for {game.Name}…", true, async cancel =>
+            var outcome = Ui.Run(api, $"Syncer: uploading the saves for {game.Name}…", true, async cancel =>
             {
                 if (settleDelay > TimeSpan.Zero)
                 {
@@ -398,7 +398,7 @@ namespace SaveSync.Services
                 return null;
             }
 
-            var outcome = Ui.Run(api, $"Save Sync: reading the setup for {game.Name} from Google Drive…", true,
+            var outcome = Ui.Run(api, $"Syncer: reading the setup for {game.Name} from Google Drive…", true,
                 cancel => Google.Store.GetConfigAsync(syncId, cancel));
             if (outcome.Canceled)
             {
@@ -409,7 +409,7 @@ namespace SaveSync.Services
             {
                 api.Dialogs.ShowErrorMessage(
                     "Couldn't read this game's setup from Google Drive" + (outcome.Error != null ? ":\n" + Ui.Describe(outcome.Error) : ".") +
-                    "\n\nYou can set it up from the game's Save Sync menu.",
+                    "\n\nYou can set it up from the game's Syncer menu.",
                     Ui.Caption);
                 return null;
             }
@@ -428,7 +428,7 @@ namespace SaveSync.Services
         {
             api.Notifications.Add(new NotificationMessage(
                 NotificationPrefix + game.Id,
-                $"Save Sync: the latest saves for {game.Name} aren't in Google Drive yet. {reason} Click here to upload them now.",
+                $"Syncer: the latest saves for {game.Name} aren't in Google Drive yet. {reason} Click here to upload them now.",
                 NotificationType.Error,
                 () => UploadNow(game)));
         }

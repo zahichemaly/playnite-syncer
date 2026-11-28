@@ -1,5 +1,7 @@
 # Playnite Save Sync: feasibility and implementation plan
 
+> **Renamed on 2026-11-28:** the plugin's display name is now **Syncer**; this plan keeps its original wording. The rename covers the add-on list, menus, dialogs and docs. These stay the same, so existing settings and synced saves keep working: the plugin ID, the `SaveSync.*` projects and DLLs, and the `PlayniteSaveSync` Drive folder.
+
 ## 1. Goal
 
 A Playnite plugin installed on two (or more) PCs that keeps a game's save files in sync through Google Drive:
@@ -231,6 +233,13 @@ As a sanity check, removing the commit re-check from the engine makes the mid-up
   - Revoked token, which should prompt a new sign-in.
   - A game with several save roots.
   - Different Windows user names on the two PCs.
+
+**Status (2026-11-28): the package is done; testing on two PCs is next.**
+- `scripts\pack.ps1` checks that `google-client.json` is present, finds Playnite's `Toolbox.exe`, builds in Release, and stages only what the plugin needs (no `Playnite.SDK.dll`, no Newtonsoft). It refuses to pack if the DLL versions and `extension.yaml` disagree, then packs `artifacts\SaveSync_<id>_0_1_0.pext` (9 files, about 140 KB).
+- One version for all projects, in `Directory.Build.props`.
+- The README has install steps (drag the `.pext` onto Playnite, sign in with the same Google account on every PC), troubleshooting (unverified-app screen, 7-day sign-ins while in Testing, logs, getting old versions back by hand), and how to pack.
+- Already covered in Phase 3 testing: the first upload, the other-PC warning, a download with backup, and both conflict dialogs, with a pretend second PC. Still open from the matrix: the real second PC, alternating sessions, offline play, killing Playnite mid-game, a revoked token, several save roots, and different Windows user names.
+- **Before anyone else uses it:** finish *Branding* and publish the Google Cloud app (section 6, step 6), then decide where to publish releases (e.g. GitHub Releases).
 
 ### Phase 5: Later
 - Path suggestions from the Ludusavi manifest (PCGamingWiki data).

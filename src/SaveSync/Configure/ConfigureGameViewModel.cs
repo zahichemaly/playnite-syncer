@@ -112,7 +112,7 @@ namespace SaveSync.Configure
 
         private void PickFromDrive()
         {
-            var outcome = Ui.Run(api, "Save Sync: listing the games in Google Drive…", true, cancel => coordinator.Google.Store.ListGameIdsAsync(cancel));
+            var outcome = Ui.Run(api, "Syncer: listing the games in Google Drive…", true, cancel => coordinator.Google.Store.ListGameIdsAsync(cancel));
             if (outcome.Canceled)
             {
                 return;
@@ -149,7 +149,7 @@ namespace SaveSync.Configure
                 return;
             }
 
-            var outcome = Ui.Run(api, "Save Sync: looking for this game in Google Drive…", true, cancel => coordinator.Google.Store.GetConfigAsync(id, cancel));
+            var outcome = Ui.Run(api, "Syncer: looking for this game in Google Drive…", true, cancel => coordinator.Google.Store.GetConfigAsync(id, cancel));
             if (outcome.Canceled)
             {
                 return;
@@ -199,7 +199,7 @@ namespace SaveSync.Configure
             }
 
             var roots = config.Resolve(context);
-            var outcome = Ui.Run(api, "Save Sync: looking at the save files…", true,
+            var outcome = Ui.Run(api, "Syncer: looking at the save files…", true,
                 cancel => Task.FromResult(SaveScanner.Scan(roots, ScanLimits.Default, cancel)));
             if (outcome.Canceled)
             {
@@ -247,7 +247,7 @@ namespace SaveSync.Configure
                 return;
             }
 
-            var outcome = Ui.Run(api, "Save Sync: saving the setup to Google Drive…", true, async cancel =>
+            var outcome = Ui.Run(api, "Syncer: saving the setup to Google Drive…", true, async cancel =>
             {
                 await coordinator.Google.Store.PutConfigAsync(config, cancel).ConfigureAwait(false);
                 return true;

@@ -1,25 +1,38 @@
-# Playnite Save Sync
+# Syncer
 
-Keep your game saves in sync across your PCs through your own Google Drive, right from [Playnite](https://playnite.link).
+A [Playnite](https://playnite.link) add-on that keeps your game saves in sync across your PCs through your own Google Drive.
 
-> **Status: in development.** The plugin syncs saves when games start and stop, but it's still being tested in Playnite and there's no release package yet. See the [roadmap](#roadmap).
+> **Status: test version 0.1.0.** Syncing on game start and exit works and has been tested on one PC, including conflicts. Testing on two real PCs is in progress, and there's no public release yet. See the [roadmap](#roadmap).
+
+<p align="center">
+  <img src="src/SaveSync/icon.png" alt="Syncer icon: an arcade joystick" width="128" height="128">
+</p>
 
 ## How it works
 
-- **Before a game starts,** Save Sync downloads the newest saves from your Google Drive if another PC has played since.
+- **Before a game starts,** Syncer downloads the newest saves from your Google Drive if another PC has played since.
 - **After you quit,** it uploads your saves.
 - **Nothing is overwritten silently.** Your local saves are backed up before every download. If both PCs changed the saves, you choose which to keep.
 - **Your Drive, your data.** Saves go to a `PlayniteSaveSync` folder in your own Google Drive, and Drive keeps the last 10 versions of each game's saves.
 
+## Install
+
+1. Get the package, `SaveSync_…_0_1_0.pext`. Until there's a public release, build it yourself with `scripts\pack.ps1` (see [Building from source](#building-from-source)).
+2. Drag the `.pext` onto Playnite, or double-click it. Confirm the installation, then restart Playnite.
+3. Open **Extensions → Syncer → Settings…** and click **Sign in to Google**. **Use the same Google account on every PC.**
+
+Do this on every PC you play on.
+
 ## Using it
 
-1. Install the plugin on every PC you play on. In its settings (**Extensions → Save Sync → Settings…**), sign in to Google once per PC.
-2. Right-click a game → **Save Sync → Set up save sync…**, add the folder where it keeps its saves, and save.
-3. Play. On your other PCs:
-   - **Games from Steam, GOG and other libraries:** when you launch one, Save Sync offers to sync it.
+1. Right-click a game → **Syncer → Set up save sync…**, add the folder where it keeps its saves, and save.
+2. Play. On your other PCs:
+   - **Games from Steam, GOG and other libraries:** when you launch one, Syncer offers to sync it.
    - **Games you added by hand:** use **Set up save sync… → Pick from Google Drive…**.
 
-If something needs your attention, such as an upload that failed or a conflict you postponed, a Playnite notification tells you. Click it to retry. Each game's **Save Sync** menu also has **Upload saves now**, **Download saves from Google Drive…** and **Open local backups**.
+If something needs your attention, such as an upload that failed or a conflict you postponed, a Playnite notification tells you. Click it to retry. Each game's **Syncer** menu also has **Upload saves now**, **Download saves from Google Drive…** and **Open local backups**.
+
+Not sure where a game keeps its saves? [PCGamingWiki](https://www.pcgamingwiki.com) lists it under "Save game data location" for most games.
 
 ## Requirements
 
@@ -38,6 +51,17 @@ If something needs your attention, such as an upload that failed or a conflict y
 - Don't turn it on for games that already sync their saves elsewhere (for example Steam Cloud).
 - Games started through a separate launcher may look closed to Playnite too early. Use Playnite's tracking settings for that game, or **Upload now** after you quit.
 
+## Troubleshooting
+
+- **"Google hasn't verified this app" when signing in:** the app isn't verified by Google yet. Choose **Advanced → Go to …** to continue.
+- **Asked to sign in again:** sign in from Syncer's settings. While the app's Google Cloud project is in testing, Google ends sign-ins after 7 days, and only accounts listed as test users can sign in.
+- **What did Syncer do?** It logs every sync to `%APPDATA%\Playnite\extensions.log`, in lines containing `SaveSync`.
+- **Getting an older version back:**
+  - **Before a download replaced them:** your local saves are in the game's **Syncer → Open local backups**.
+  - **Any recent version:** Drive keeps them in `PlayniteSaveSync/<game>/snapshots`.
+  - **Restoring one:** each version is a zip. Close the game and unzip the files under `root0/` into the game's (first) save folder. A restore button is planned.
+- **Developing on a PC:** if you load the plugin from the build folder (Playnite's **External extensions**), don't also install the `.pext` on that PC.
+
 ## Building from source
 
 You need Windows and the [.NET SDK](https://dotnet.microsoft.com/download) 9.0.200 or newer (tested with 10.0). Visual Studio isn't required.
@@ -51,7 +75,13 @@ You need Windows and the [.NET SDK](https://dotnet.microsoft.com/download) 9.0.2
    ```powershell
    dotnet build SaveSync.slnx
    ```
-4. In Playnite, open **Settings → For developers → External extensions**, add `src\SaveSync\bin\Debug\net462`, and restart Playnite.
+4. To try it, open **Settings → For developers → External extensions** in Playnite, add `src\SaveSync\bin\Debug\net462`, and restart Playnite.
+5. To make an installable package, run the script below. It needs Playnite installed, because it uses Playnite's Toolbox. The package lands in `artifacts\`.
+   ```powershell
+   .\scripts\pack.ps1
+   ```
+
+The version number lives in `Directory.Build.props` and `src\SaveSync\extension.yaml`. Change both together; the pack script checks that they match.
 
 To run the tests:
 
@@ -71,6 +101,7 @@ The Google Drive tests include live tests against your real Drive. They're skipp
 | `src/SaveSync.Core` | The sync engine (no Playnite or Google dependencies) |
 | `src/SaveSync.GoogleDrive` | Google sign-in and the Google Drive storage |
 | `tests/` | Tests, including simulations of several PCs |
+| `scripts/pack.ps1` | Builds the installable `.pext` |
 | `PLAN.md` | Design and implementation plan |
 
 ## Roadmap
@@ -78,9 +109,9 @@ The Google Drive tests include live tests against your real Drive. They're skipp
 - [x] Phase 0: feasibility checks in Playnite and Google Drive
 - [x] Phase 1: core sync engine
 - [x] Phase 2: Google Drive storage
-- [ ] Phase 3: Playnite integration (sync on launch and exit, dialogs, configure window)
-- [ ] Phase 4: release package (`.pext`) and two-PC testing
-- [ ] Phase 5: automatic save-folder suggestions
+- [x] Phase 3: Playnite integration (sync on launch and exit, dialogs, set-up window)
+- [ ] Phase 4: installable package (done) and testing on two PCs (in progress)
+- [ ] Phase 5: restoring older versions from Playnite, automatic save-folder suggestions
 
 ## License
 

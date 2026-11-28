@@ -29,7 +29,7 @@ namespace SaveSync.Configure
                 ShowMinimizeButton = false,
             });
 
-            window.Title = "Save Sync: " + game.Name;
+            window.Title = "Syncer: " + game.Name;
             window.Width = 780;
             window.Height = 640;
             window.Owner = api.Dialogs.GetCurrentAppWindow();

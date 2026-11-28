@@ -12,13 +12,13 @@ using System.Windows.Controls;
 namespace SaveSync
 {
     /// <summary>
-    /// Save Sync: before a synced game starts, get its newest saves from Google Drive; after it exits, upload them.
+    /// Syncer: before a synced game starts, get its newest saves from Google Drive; after it exits, upload them.
     /// This class only wires Playnite's events and menus to <see cref="SyncCoordinator"/>.
     /// </summary>
     public class SaveSyncPlugin : GenericPlugin
     {
-        private const string GameMenuSection = "Save Sync";
-        private const string MainMenuSection = "@Save Sync";
+        private const string GameMenuSection = "Syncer";
+        private const string MainMenuSection = "@Syncer";
 
         private static readonly ILogger logger = LogManager.GetLogger();
 
@@ -108,7 +108,7 @@ namespace SaveSync
             };
         }
 
-        /// <summary>Never let a Save Sync failure break Playnite: log it and show a notification.</summary>
+        /// <summary>Never let a Syncer failure break Playnite: log it and show a notification.</summary>
         private void Safely(string what, Action action)
         {
             try
@@ -117,10 +117,10 @@ namespace SaveSync
             }
             catch (Exception e)
             {
-                logger.Error(e, "Save Sync failed while " + what + ".");
+                logger.Error(e, "Syncer failed while " + what + ".");
                 PlayniteApi.Notifications.Add(new NotificationMessage(
                     "SaveSync-error-" + Guid.NewGuid(),
-                    $"Save Sync ran into a problem while {what}: {e.Message}",
+                    $"Syncer ran into a problem while {what}: {e.Message}",
                     NotificationType.Error));
             }
         }
