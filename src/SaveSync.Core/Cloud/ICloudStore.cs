@@ -31,9 +31,11 @@ namespace SaveSync.Core.Cloud
 
         Task PutStateAsync(string syncId, CloudState state, CancellationToken cancel);
 
-        Task UploadSnapshotAsync(string syncId, string name, Stream content, CancellationToken cancel);
+        /// <summary>Returns the store's handle for the new snapshot (see <see cref="CloudState.SnapshotRef"/>), or null.</summary>
+        Task<string> UploadSnapshotAsync(string syncId, string name, Stream content, CancellationToken cancel);
 
-        Task DownloadSnapshotAsync(string syncId, string name, Stream destination, CancellationToken cancel);
+        /// <param name="reference">The handle <see cref="UploadSnapshotAsync"/> returned, if known; the name is the fallback.</param>
+        Task DownloadSnapshotAsync(string syncId, string name, string reference, Stream destination, CancellationToken cancel);
 
         Task<IReadOnlyList<SnapshotInfo>> ListSnapshotsAsync(string syncId, CancellationToken cancel);
 

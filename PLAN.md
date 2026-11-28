@@ -57,7 +57,7 @@ Ludusavi + the ludusavi-playnite plugin + rclone backs up saves on exit and can 
 PlayniteSaveSync/
   <SyncId>/                          e.g. steam-1245620, custom-hollow-knight
     game.json                        shared config: display name, save roots (with placeholders), include/exclude globs
-    state.json                       commit point: { revision, snapshot, contentHash, fileCount, totalBytes, uploadedUtc, machine }
+    state.json                       commit point: { revision, snapshot, snapshotRef (Drive file ID), contentHash, fileCount, totalBytes, uploadedUtc, machine }
     snapshots/
       r000012_20261128-201503Z_GAMING-PC.zip
       r000011_...zip                 last N kept (default 10, plus always the current one), older ones deleted
@@ -146,12 +146,11 @@ Then the plugin writes `sessionOpen` locally and this PC's session marker. The m
 ```
 playnite-sync/
   PLAN.md, README.md (includes the Google Cloud setup guide)
-  src/SaveSync/                  the Playnite plugin (references Playnite.SDK and SaveSync.Core)
+  src/SaveSync/                  the Playnite plugin (references Playnite.SDK, SaveSync.Core, SaveSync.GoogleDrive)
     SaveSync.csproj              SDK-style, net462, UseWPF, PlayniteSDK 6.19.0
     extension.yaml
     SaveSyncPlugin.cs            GenericPlugin: event hooks and menus only, logic lives elsewhere
     Settings/                    SaveSyncSettings, SettingsViewModel, SettingsView.xaml
-    Cloud/                       GoogleDriveStore (REST v3, implements ICloudStore), GoogleAuth (loopback + PKCE + DPAPI), GoogleClientConfig
     UI/                          ConfigureGameWindow, ConflictDialog, StatusWindow
   src/SaveSync.Core/             the sync engine: no Playnite or Google references (net462)
     Paths/                       PathContext, PathTokens, PathFilter (globs)
@@ -159,7 +158,11 @@ playnite-sync/
     Cloud/                       ICloudStore, LocalFolderStore
     Sync/                        SyncDecisions (pure decision table), SyncEngine, ISyncPrompts
     Model/                       GameSyncConfig, CloudState, SessionInfo, LocalSyncState(+Store)
-  tests/SaveSync.Core.Tests/     xUnit, net462: decision table, two-PC simulation, paths, globs, snapshots
+  src/SaveSync.GoogleDrive/      Google sign-in and Drive: no Playnite references (net462)
+                                 GoogleAuth (loopback + PKCE + DPAPI), GoogleClientConfig, GoogleHttp,
+                                 DriveClient (REST v3, retries, resumable upload, checksums), GoogleDriveStore (ICloudStore)
+  tests/SaveSync.Core.Tests/     xUnit, net462: decision table, two-PC simulation, paths, globs, snapshots, store contract
+  tests/SaveSync.GoogleDrive.Tests/  Drive client against a fake HTTP server; live tests against real Drive (opt-in)
   scripts/pack.ps1               dotnet build -c Release, then Toolbox.exe pack, producing a .pext
 ```
 
@@ -191,9 +194,17 @@ Probe build and test steps: [docs/phase0-spike.md](docs/phase0-spike.md).
 As a sanity check, removing the commit re-check from the engine makes the mid-upload test fail.
 
 ### Phase 2: Google Drive backend
-- `GoogleAuth`: PKCE, an `HttpListener` on a random loopback port, the system browser, a DPAPI-protected refresh token, and automatic refresh.
+- `GoogleAuth`: PKCE, a TCP listener on a random loopback port, the system browser, a DPAPI-protected refresh token, and automatic refresh.
 - `GoogleDriveStore`: find or create folders by name and parent, list, download (`alt=media`), multipart upload (resumable above 5 MB), update `state.json`, delete old snapshots, and retry with exponential backoff on 429 and 5xx.
 - An opt-in integration test against real Drive.
+
+**Status: done on 2026-11-28** (branch `phase2-google-drive`). The Google code moved from the plugin into its own library, `SaveSync.GoogleDrive`.
+- **Retries:** rate limits (429, 403 `rateLimitExceeded`), 5xx and network failures are retried with exponential backoff and jitter, honoring `Retry-After`. A 401 refreshes the token once.
+- **Uploads:** above 5 MB they are resumable, in 8 MiB chunks. After a failure the client asks Google how much it has (the `Range` header of a 308) and continues from there. Every upload is checked against the size and MD5 that Drive reports back.
+- **Downloads:** an interrupted download starts over cleanly.
+- **Drive's name search lags behind new files** (measured at 1.6 s for a new game to show up to another PC). So the store caches the IDs it finds or creates, and the engine records the snapshot's **file ID in `state.json`** (`snapshotRef`). Another PC then fetches a brand-new snapshot directly, without searching. Only a brand-new game's first discovery depends on search.
+- **Tests:** a shared `ICloudStore` contract (7 checks) runs on the folder store and on real Drive. There are 15 Drive-client tests against a fake HTTP server (retries, token refresh, chunking, resume after a dropped connection, checksum mismatch, interrupted download). There are 9 live tests, run with `SAVESYNC_DRIVE_TESTS=1`, and all pass against real Drive. They include three PCs, one of them switching in with an empty cache the moment another finished uploading. Live tests work in a `PlayniteSaveSync-test-…` folder that's moved to the trash afterwards.
+- **Note for Phase 3:** each sync makes several Drive calls (roughly 0.2–0.5 s each), so the first check after Playnite starts can take a few seconds. Show it in the progress dialog. If it's too slow, persist the folder IDs between sessions.
 
 ### Phase 3: Playnite integration
 - Event hooks wired to the engine inside progress dialogs. Conflict, offline and lock dialogs. Game menu, Configure window, settings page, status window. Startup recovery notifications.

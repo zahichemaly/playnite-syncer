@@ -63,7 +63,7 @@ namespace SaveSync.Core.Cloud
             return Task.FromResult(0);
         }
 
-        public async Task UploadSnapshotAsync(string syncId, string name, Stream content, CancellationToken cancel)
+        public async Task<string> UploadSnapshotAsync(string syncId, string name, Stream content, CancellationToken cancel)
         {
             var path = Path.Combine(GameDir(syncId), SnapshotsFolder, CheckName(name));
             Directory.CreateDirectory(Path.GetDirectoryName(path));
@@ -81,9 +81,12 @@ namespace SaveSync.Core.Cloud
             {
                 AtomicFile.TryDelete(temp);
             }
+
+            // Files on disk are found by name instantly; no handle needed.
+            return null;
         }
 
-        public async Task DownloadSnapshotAsync(string syncId, string name, Stream destination, CancellationToken cancel)
+        public async Task DownloadSnapshotAsync(string syncId, string name, string reference, Stream destination, CancellationToken cancel)
         {
             var path = Path.Combine(GameDir(syncId), SnapshotsFolder, CheckName(name));
             using (var source = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read))

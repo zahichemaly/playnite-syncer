@@ -55,18 +55,25 @@ To run the tests:
 dotnet test tests/SaveSync.Core.Tests
 ```
 
+```powershell
+dotnet test tests/SaveSync.GoogleDrive.Tests
+```
+
+The Google Drive tests include live tests against your real Drive. They're skipped unless you set `SAVESYNC_DRIVE_TESTS=1` and have signed in through the plugin. They work in a temporary `PlayniteSaveSync-test-…` folder and move it to the Drive trash when they finish.
+
 | Path | Contents |
 |---|---|
 | `src/SaveSync` | The Playnite plugin |
 | `src/SaveSync.Core` | The sync engine (no Playnite or Google dependencies) |
-| `tests/SaveSync.Core.Tests` | Tests, including a simulation of two PCs |
+| `src/SaveSync.GoogleDrive` | Google sign-in and the Google Drive storage |
+| `tests/` | Tests, including simulations of several PCs |
 | `PLAN.md` | Design and implementation plan |
 
 ## Roadmap
 
 - [x] Phase 0: feasibility checks in Playnite and Google Drive
 - [x] Phase 1: core sync engine
-- [ ] Phase 2: Google Drive storage
+- [x] Phase 2: Google Drive storage
 - [ ] Phase 3: Playnite integration (sync on launch and exit, dialogs, configure window)
 - [ ] Phase 4: release package (`.pext`) and two-PC testing
 - [ ] Phase 5: automatic save-folder suggestions

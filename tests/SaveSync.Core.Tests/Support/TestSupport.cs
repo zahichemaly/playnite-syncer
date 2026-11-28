@@ -147,19 +147,21 @@ namespace SaveSync.Core.Tests.Support
             return inner.PutStateAsync(syncId, state, cancel);
         }
 
-        public async Task UploadSnapshotAsync(string syncId, string name, Stream content, CancellationToken cancel)
+        public async Task<string> UploadSnapshotAsync(string syncId, string name, Stream content, CancellationToken cancel)
         {
             Check();
-            await inner.UploadSnapshotAsync(syncId, name, content, cancel);
+            var reference = await inner.UploadSnapshotAsync(syncId, name, content, cancel);
             var hook = AfterNextSnapshotUpload;
             if (hook != null)
             {
                 AfterNextSnapshotUpload = null;
                 await hook();
             }
+
+            return reference;
         }
 
-        public Task DownloadSnapshotAsync(string syncId, string name, Stream destination, CancellationToken cancel) { Check(); return inner.DownloadSnapshotAsync(syncId, name, destination, cancel); }
+        public Task DownloadSnapshotAsync(string syncId, string name, string reference, Stream destination, CancellationToken cancel) { Check(); return inner.DownloadSnapshotAsync(syncId, name, reference, destination, cancel); }
 
         public Task<IReadOnlyList<SnapshotInfo>> ListSnapshotsAsync(string syncId, CancellationToken cancel) { Check(); return inner.ListSnapshotsAsync(syncId, cancel); }
 

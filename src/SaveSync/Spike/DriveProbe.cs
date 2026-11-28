@@ -1,5 +1,5 @@
 using Playnite.SDK;
-using SaveSync.Cloud;
+using SaveSync.GoogleDrive;
 using SaveSync.Settings;
 using System;
 using System.Collections.Generic;
@@ -20,7 +20,7 @@ namespace SaveSync.Spike
     {
         private const string ProbeFolderName = "_phase0";
 
-        private static readonly HttpClient http = CreateHttpClient();
+        private static readonly HttpClient http = GoogleHttp.CreateClient();
 
         private readonly IPlayniteAPI api;
         private readonly Func<SaveSyncSettings> getSettings;
@@ -130,7 +130,7 @@ namespace SaveSync.Spike
                                 otherMachines++;
                             }
 
-                            var text = Encoding.UTF8.GetString(await drive.DownloadAsync(file.Id, progress.CancelToken));
+                            var text = Encoding.UTF8.GetString(await drive.DownloadBytesAsync(file.Id, progress.CancelToken));
                             report.AppendLine($"• {file.Name}");
                             report.AppendLine($"    from {machine ?? "?"}, created {file.CreatedTime:yyyy-MM-dd HH:mm:ss} UTC");
                             report.AppendLine($"    content: {text}");
@@ -211,13 +211,6 @@ namespace SaveSync.Spike
             return error is HttpRequestException
                 ? "Couldn't reach Google: " + (error.InnerException?.Message ?? error.Message)
                 : error.Message;
-        }
-
-        private static HttpClient CreateHttpClient()
-        {
-            // Playnite targets .NET Framework 4.6.2; make sure TLS 1.2 is on for Google's endpoints.
-            ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
-            return new HttpClient { Timeout = TimeSpan.FromSeconds(100) };
         }
     }
 }

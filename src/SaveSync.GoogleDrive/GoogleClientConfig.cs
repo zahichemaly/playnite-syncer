@@ -3,7 +3,7 @@ using Newtonsoft.Json.Linq;
 using System;
 using System.IO;
 
-namespace SaveSync.Cloud
+namespace SaveSync.GoogleDrive
 {
     /// <summary>
     /// The app's Google OAuth client, read from the JSON file the Cloud console downloads

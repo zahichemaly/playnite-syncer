@@ -12,18 +12,27 @@ using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 
-namespace SaveSync.Cloud
+namespace SaveSync.GoogleDrive
 {
     public class GoogleAuthException : Exception
     {
         public GoogleAuthException(string message) : base(message) { }
     }
 
+    /// <summary>Supplies bearer tokens to <see cref="DriveClient"/>. Implemented by <see cref="GoogleAuth"/>; tests use a fake.</summary>
+    public interface IAccessTokenSource
+    {
+        Task<string> GetAccessTokenAsync(CancellationToken cancel);
+
+        /// <summary>Called after a 401: the next <see cref="GetAccessTokenAsync"/> must fetch a fresh token.</summary>
+        void InvalidateAccessToken();
+    }
+
     /// <summary>
     /// Google OAuth for an installed app: system browser, loopback redirect on 127.0.0.1, PKCE.
     /// The refresh token is stored encrypted with DPAPI for the current Windows user.
     /// </summary>
-    public sealed class GoogleAuth
+    public sealed class GoogleAuth : IAccessTokenSource
     {
         public const string DriveFileScope = "https://www.googleapis.com/auth/drive.file";
 

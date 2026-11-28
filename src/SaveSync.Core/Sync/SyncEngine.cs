@@ -236,7 +236,7 @@ namespace SaveSync.Core.Sync
             {
                 using (var file = new FileStream(zipPath, FileMode.Create, FileAccess.Write, FileShare.None))
                 {
-                    await Cloud(() => cloud.DownloadSnapshotAsync(target.SyncId, remote.Snapshot, file, cancel)).ConfigureAwait(false);
+                    await Cloud(() => cloud.DownloadSnapshotAsync(target.SyncId, remote.Snapshot, remote.SnapshotRef, file, cancel)).ConfigureAwait(false);
                 }
 
                 var backup = backups.Backup(target.SyncId, target.Roots, "before-download", options.UtcNow(), options.Limits, cancel);
@@ -280,9 +280,10 @@ namespace SaveSync.Core.Sync
                     manifest = SnapshotArchive.Create(target.Roots, options.Limits, file, cancel);
                 }
 
+                string reference;
                 using (var file = new FileStream(zipPath, FileMode.Open, FileAccess.Read, FileShare.Read))
                 {
-                    await Cloud(() => cloud.UploadSnapshotAsync(target.SyncId, name, file, cancel)).ConfigureAwait(false);
+                    reference = await Cloud(() => cloud.UploadSnapshotAsync(target.SyncId, name, file, cancel)).ConfigureAwait(false);
                 }
 
                 var current = await Cloud(() => cloud.GetStateAsync(target.SyncId, cancel)).ConfigureAwait(false);
@@ -297,6 +298,7 @@ namespace SaveSync.Core.Sync
                 {
                     Revision = revision,
                     Snapshot = name,
+                    SnapshotRef = reference,
                     ContentHash = manifest.ContentHash,
                     FileCount = manifest.Files.Count,
                     TotalBytes = manifest.TotalBytes,

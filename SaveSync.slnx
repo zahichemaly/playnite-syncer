@@ -2,8 +2,10 @@
   <Folder Name="/src/">
     <Project Path="src/SaveSync/SaveSync.csproj" />
     <Project Path="src/SaveSync.Core/SaveSync.Core.csproj" />
+    <Project Path="src/SaveSync.GoogleDrive/SaveSync.GoogleDrive.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/SaveSync.Core.Tests/SaveSync.Core.Tests.csproj" />
+    <Project Path="tests/SaveSync.GoogleDrive.Tests/SaveSync.GoogleDrive.Tests.csproj" />
   </Folder>
 </Solution>

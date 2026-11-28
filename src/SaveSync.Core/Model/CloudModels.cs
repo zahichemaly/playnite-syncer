@@ -16,6 +16,12 @@ namespace SaveSync.Core.Model
         /// <summary>File name of the current snapshot in the game's snapshots folder.</summary>
         public string Snapshot { get; set; }
 
+        /// <summary>
+        /// The store's own handle for the snapshot (the Drive file ID), so another PC can fetch it directly instead
+        /// of searching by name, which Drive can take a while to index. Null for stores that address files by name.
+        /// </summary>
+        public string SnapshotRef { get; set; }
+
         /// <summary><see cref="SaveManifest.ContentHash"/> of the current snapshot.</summary>
         public string ContentHash { get; set; }
 

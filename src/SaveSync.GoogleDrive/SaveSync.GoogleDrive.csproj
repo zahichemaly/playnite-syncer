@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Google sign-in, the Drive REST client and the Drive-backed ICloudStore. No Playnite references. -->
+  <PropertyGroup>
+    <TargetFramework>net462</TargetFramework>
+    <AssemblyName>SaveSync.GoogleDrive</AssemblyName>
+    <RootNamespace>SaveSync.GoogleDrive</RootNamespace>
+    <LangVersion>latest</LangVersion>
+    <Version>0.0.1</Version>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Same version Playnite ships; Playnite provides it at runtime (see SaveSync.csproj). -->
+    <PackageReference Include="Newtonsoft.Json" Version="10.0.3" ExcludeAssets="runtime" NoWarn="NU1903" />
+    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\SaveSync.Core\SaveSync.Core.csproj" />
+    <Reference Include="System.Net.Http" />
+    <Reference Include="System.Security" />
+    <InternalsVisibleTo Include="SaveSync.GoogleDrive.Tests" />
+  </ItemGroup>
+
+</Project>
