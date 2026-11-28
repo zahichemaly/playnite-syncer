@@ -239,7 +239,7 @@ As a sanity check, removing the commit re-check from the engine makes the mid-up
 - One version for all projects, in `Directory.Build.props`.
 - The README has install steps (drag the `.pext` onto Playnite, sign in with the same Google account on every PC), troubleshooting (unverified-app screen, 7-day sign-ins while in Testing, logs, getting old versions back by hand), and how to pack.
 - Already covered in Phase 3 testing: the first upload, the other-PC warning, a download with backup, and both conflict dialogs, with a pretend second PC. Still open from the matrix: the real second PC, alternating sessions, offline play, killing Playnite mid-game, a revoked token, several save roots, and different Windows user names.
-- **Before anyone else uses it:** finish *Branding* and publish the Google Cloud app (section 6, step 6), then decide where to publish releases (e.g. GitHub Releases).
+- **Google app published (2026-11-28):** the *Branding* is finished and the Google Cloud app is **In production** (section 6, step 6), so new sign-ins no longer expire after 7 days. Still to decide: where to publish releases (e.g. GitHub Releases).
 
 ### Phase 5: Later
 - Path suggestions from the Ludusavi manifest (PCGamingWiki data).
@@ -248,14 +248,17 @@ As a sanity check, removing the commit re-check from the engine makes the mid-up
 
 ## 6. One-time Google Cloud setup (done by the user; needed before Phase 0's Drive check)
 
-Status: steps 1–5 done on 2026-11-28 (project `avid-renderer-354814`). Step 6 is still open.
+Status: all steps done on 2026-11-28 (project `avid-renderer-354814`). The app is **In production**. Brand verification, which is optional and shows the name "Syncer" and the logo on Google's sign-in screen, is waiting for a retry: see step 6.
 
 1. Go to console.cloud.google.com and create a project.
 2. Under *APIs & Services → Library*, enable the **Google Drive API**.
 3. In **Google Auth Platform** (formerly *OAuth consent screen*): set user type to External, add your Google account(s) as test users, and under *Data Access* add **only** `.../auth/drive.file`. A restricted scope such as full `.../auth/drive` would force a paid security review before publishing.
 4. Under *Clients*, create a client of type **Desktop app** and click **Download JSON** in the creation dialog. The secret may not be shown again later.
 5. Save the file as `google-client.json` in the repo root. It's git-ignored, and the build copies it next to `SaveSync.dll`.
-6. **Before other people use the plugin:** finish *Branding* (home page, privacy policy, authorized domain) and **publish the app** ("In production"). While it's in Testing, only listed test users can sign in and refresh tokens expire every 7 days.
+6. **Before other people use the plugin:** finish *Branding* (home page, privacy policy, authorized domain) and **publish the app** ("In production"). While it's in Testing, only listed test users can sign in and refresh tokens expire every 7 days. What was done on 2026-11-28:
+   - **Branding links:** home page, privacy policy and terms of service are on GitHub Pages, from this repo's `docs/` folder: `https://zahichemaly.github.io/playnite-syncer/` plus `privacy.html` and `terms.html`. The authorized domain is `zahichemaly.github.io`.
+   - **Published:** with only `drive.file`, Google's Verification Center confirms data-access verification isn't required. Sign-ins made after publishing don't expire after 7 days. Each PC had to sign in once more, since sign-ins from the Testing period keep their 7-day limit.
+   - **Brand verification:** it's optional, and it's triggered because a logo was uploaded. Google Search Console verified ownership of `https://zahichemaly.github.io/` with a URL-prefix property and the HTML file `google587f908eff544c1f.html`, which lives in the separate `zahichemaly.github.io` repository and **must stay there**. The first branding check failed ("home page … is not registered to you") because it ran before Google had caught up with the ownership. Retry after 24 hours: *Branding → ⓘ → View issues → I have fixed the issues → Proceed*. Until it's approved, the sign-in screen shows the site address instead of the name and logo.
 
 ## 7. Defaults chosen (change any of them)
 

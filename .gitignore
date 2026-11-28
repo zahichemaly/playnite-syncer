@@ -10,3 +10,7 @@ artifacts/
 # Google OAuth client downloaded from the Cloud console. Shipped next to the plugin DLL, never committed.
 google-client.json
 client_secret_*.json
+
+# Personal Claude Code files (local paths, personal settings)
+.claude/launch.json
+.claude/settings.local.json
