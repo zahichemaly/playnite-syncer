@@ -1,0 +1,53 @@
+using System;
+
+namespace SaveSync.Core.Model
+{
+    /// <summary>
+    /// state.json in a game's cloud folder: which snapshot is current. It's written last when uploading,
+    /// so it always points at a complete snapshot.
+    /// </summary>
+    public sealed class CloudState
+    {
+        public int SchemaVersion { get; set; } = 1;
+
+        /// <summary>Increases by one with every upload. Decisions compare revisions, never clocks.</summary>
+        public long Revision { get; set; }
+
+        /// <summary>File name of the current snapshot in the game's snapshots folder.</summary>
+        public string Snapshot { get; set; }
+
+        /// <summary><see cref="SaveManifest.ContentHash"/> of the current snapshot.</summary>
+        public string ContentHash { get; set; }
+
+        public int FileCount { get; set; }
+
+        public long TotalBytes { get; set; }
+
+        public DateTime UploadedUtc { get; set; }
+
+        public string Machine { get; set; }
+    }
+
+    /// <summary>sessions/&lt;machine&gt;.json: "this PC is playing the game right now". Each PC writes only its own file.</summary>
+    public sealed class SessionInfo
+    {
+        public string Machine { get; set; }
+
+        public DateTime StartedUtc { get; set; }
+
+        public string GameName { get; set; }
+    }
+
+    public sealed class SnapshotInfo
+    {
+        public SnapshotInfo(string name, long sizeBytes)
+        {
+            Name = name;
+            SizeBytes = sizeBytes;
+        }
+
+        public string Name { get; }
+
+        public long SizeBytes { get; }
+    }
+}

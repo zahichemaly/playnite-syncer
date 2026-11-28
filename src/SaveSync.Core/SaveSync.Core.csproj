@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- The sync engine. No Playnite or Google references, so it can be tested on its own. -->
+  <PropertyGroup>
+    <TargetFramework>net462</TargetFramework>
+    <AssemblyName>SaveSync.Core</AssemblyName>
+    <RootNamespace>SaveSync.Core</RootNamespace>
+    <LangVersion>latest</LangVersion>
+    <Version>0.0.1</Version>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Same version Playnite ships; Playnite provides it at runtime (see SaveSync.csproj). -->
+    <PackageReference Include="Newtonsoft.Json" Version="10.0.3" ExcludeAssets="runtime" NoWarn="NU1903" />
+    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Reference Include="System.IO.Compression" />
+    <InternalsVisibleTo Include="SaveSync.Core.Tests" />
+  </ItemGroup>
+
+</Project>

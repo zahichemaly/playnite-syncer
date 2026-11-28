@@ -57,14 +57,18 @@ Ludusavi + the ludusavi-playnite plugin + rclone backs up saves on exit and can 
 PlayniteSaveSync/
   <SyncId>/                          e.g. steam-1245620, custom-hollow-knight
     game.json                        shared config: display name, save roots (with placeholders), include/exclude globs
-    state.json                       commit point: { revision, snapshotFile, sha256, uploadedAt, machine, lockedBy? }
+    state.json                       commit point: { revision, snapshot, contentHash, fileCount, totalBytes, uploadedUtc, machine }
     snapshots/
-      r0012_2026-11-28T20-15-03Z_GAMING-PC.zip
-      r0011_...zip                   last N kept (default 10), older ones deleted
+      r000012_20261128-201503Z_GAMING-PC.zip
+      r000011_...zip                 last N kept (default 10, plus always the current one), older ones deleted
+    sessions/
+      GAMING-PC.json                 "playing now" marker; each PC writes only its own file
 ```
 
 - **The "current" save is whatever `state.json` points to.** A new snapshot is uploaded first. `state.json` is updated **last**, so an interrupted upload never leaves a half-written current save.
-- Inside a zip, each save root gets its own prefix (`root0/…`, `root1/…`), so a game can have several save folders.
+- Inside a zip, each save root gets its own prefix (`root0/…`, `root1/…`), so a game can have several save folders. A `savesync-manifest.json` entry lists every file with its size and SHA-256, so a download is verified before anything local is touched.
+- "Playing now" markers are separate per-PC files rather than a lock inside `state.json`, so two PCs never write the same file just to start a game.
+- Drive v3 has no conditional writes. Before writing `state.json`, the uploader re-reads it and checks that the revision hasn't moved since its decision. If it has, its snapshot is deleted and the decision is made again, which normally becomes a conflict. That leaves only a sub-second race window, which is acceptable for one person switching PCs.
 - `game.json` lives in Drive. The second PC only links the game; the paths come down with it.
 
 ### 4.2 Path placeholders
@@ -105,18 +109,22 @@ The "Browse…" button turns an absolute path back into placeholder form automat
 | `L == R.hash` | Already up to date. Record it as the base and launch |
 | `L == B`, `R != B` (only the cloud changed) | Back up local, then **download and extract** the snapshot. Files inside the roots are made to match it |
 | `L != B`, `R == B` (only local changed, e.g. a failed upload) | Launch. The upload happens on exit |
-| `L != B`, `R != B`, or no base yet and they differ | **Conflict dialog:** *Use cloud (local is backed up)* / *Keep local* / *Cancel launch*. It shows each side's PC name and time |
-| `state.json` has a fresh lock from another PC | Warning: "Being played on OTHER-PC since 20:15". The user can continue or cancel |
+| No local save files at all (e.g. first launch on the second PC) | Download without asking. There's nothing local to lose |
+| `L != B`, `R != B`, or no base yet and they differ | **Conflict dialog:** *Use cloud (local is backed up)* / *Keep local* / *Cancel launch*. It shows each side's PC name and time. *Keep local* adopts the cloud's revision as the base, so the local saves are uploaded over it on exit |
+| Another PC's `sessions/<pc>.json` is less than 12 h old | Warning: "Being played on OTHER-PC since 20:15". The user can continue or cancel. Older markers are ignored, since that PC probably crashed |
 | Drive unreachable or not signed in | Dialog: *Play offline* (sets `pendingUpload`) / *Cancel launch* |
 
-Then the plugin writes `sessionOpen` locally and a lock to `state.json`. The lock is best-effort.
+Then the plugin writes `sessionOpen` locally and this PC's session marker. The marker is best-effort.
 
 **After exit (`OnGameStopped`):**
 
-1. Wait for the settle delay, then compute `L`. If `L == B`, nothing changed: release the lock and stop.
-2. Read `R`. If `R.revision != B.revision`, someone else uploaded in the meantime, so show the **conflict dialog**: *Upload mine as newest* / *Take cloud (local is backed up)* / *Decide later*.
-3. Zip, upload to `snapshots/`, then update `state.json` (revision + 1, clear the lock), then delete snapshots beyond N.
-4. Update the base and clear `sessionOpen` and `pendingUpload`.
+1. Wait for the settle delay, then compute `L`. If `L == B`, or `L == R.hash`, nothing changed: remove the marker and stop.
+2. If the save folders are now **empty** but the cloud has saves, never upload automatically. It's probably a wrong path, so ask.
+3. Read `R`. If `R.revision != B.revision`, someone else uploaded in the meantime, so show the **conflict dialog**: *Upload mine as newest* / *Take cloud (local is backed up)* / *Decide later*.
+4. Zip, upload to `snapshots/`, re-check `R`, update `state.json` (revision + 1), then delete snapshots beyond N.
+5. Update the base, clear `sessionOpen` and `pendingUpload`, and remove the marker.
+
+**Safety limits:** if a game's save folders hold more than 10,000 files or 1 GB, nothing is scanned or uploaded, and the user is told to check the path. That's almost always a whole install folder.
 
 **On Playnite start (`OnApplicationStarted`):** for any game with `sessionOpen` or `pendingUpload`, add a Playnite notification. Clicking it runs the upload.
 
@@ -138,15 +146,20 @@ Then the plugin writes `sessionOpen` locally and a lock to `state.json`. The loc
 ```
 playnite-sync/
   PLAN.md, README.md (includes the Google Cloud setup guide)
-  src/SaveSync/
+  src/SaveSync/                  the Playnite plugin (references Playnite.SDK and SaveSync.Core)
     SaveSync.csproj              SDK-style, net462, UseWPF, PlayniteSDK 6.19.0
     extension.yaml
     SaveSyncPlugin.cs            GenericPlugin: event hooks and menus only, logic lives elsewhere
     Settings/                    SaveSyncSettings, SettingsViewModel, SettingsView.xaml
-    Cloud/                       ICloudStore, GoogleDriveStore (REST v3), GoogleAuth (loopback + PKCE + DPAPI), LocalFolderStore
-    Sync/                        SyncEngine (pure decision logic), Snapshot (hash/zip/extract/backup), PathTokens, LocalState, SyncIdFactory
+    Cloud/                       GoogleDriveStore (REST v3, implements ICloudStore), GoogleAuth (loopback + PKCE + DPAPI), GoogleClientConfig
     UI/                          ConfigureGameWindow, ConflictDialog, StatusWindow
-  tests/SaveSync.Tests/          xUnit, net462: engine decision table, a two-PC simulation on LocalFolderStore, path tokens, snapshots
+  src/SaveSync.Core/             the sync engine: no Playnite or Google references (net462)
+    Paths/                       PathContext, PathTokens, PathFilter (globs)
+    Snapshots/                   SaveScanner, SaveManifest, SnapshotArchive (zip/verify/restore), BackupStore
+    Cloud/                       ICloudStore, LocalFolderStore
+    Sync/                        SyncDecisions (pure decision table), SyncEngine, ISyncPrompts
+    Model/                       GameSyncConfig, CloudState, SessionInfo, LocalSyncState(+Store)
+  tests/SaveSync.Core.Tests/     xUnit, net462: decision table, two-PC simulation, paths, globs, snapshots
   scripts/pack.ps1               dotnet build -c Release, then Toolbox.exe pack, producing a .pext
 ```
 
@@ -169,6 +182,13 @@ Probe build and test steps: [docs/phase0-spike.md](docs/phase0-spike.md).
 ### Phase 1: Core engine (no UI, no Google)
 - `PathTokens`, `Snapshot` (deterministic SHA-256 over sorted paths and content, zip/extract, safety backup), `SyncEngine` decision table, `LocalState`, `ICloudStore`, `LocalFolderStore`.
 - Unit tests for every row of the table in 4.5, plus a two-machine simulation of: alternating play, offline play, a conflict, and an interrupted upload.
+
+**Status: done on 2026-11-28** (branch `phase1-sync-engine`). `dotnet test tests/SaveSync.Core.Tests` runs 105 tests, all passing:
+- Decision table: 19 rows, before launch and after exit.
+- Two-PC simulation: 16 stories. They cover alternating play, offline play and recovery, all six conflict choices, the other-PC warning (including stale markers), an interrupted upload, another PC committing mid-upload, empty save folders, a second PC with its own saves, history pruning, and the `game.json` round trip.
+- Paths, globs, sync IDs and snapshots: unicode names, timestamps, filters, corrupt or unsafe zips, and backups.
+
+As a sanity check, removing the commit re-check from the engine makes the mid-upload test fail.
 
 ### Phase 2: Google Drive backend
 - `GoogleAuth`: PKCE, an `HttpListener` on a random loopback port, the system browser, a DPAPI-protected refresh token, and automatic refresh.

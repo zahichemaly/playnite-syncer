@@ -1,3 +1,9 @@
 <Solution>
-  <Project Path="src/SaveSync/SaveSync.csproj" />
+  <Folder Name="/src/">
+    <Project Path="src/SaveSync/SaveSync.csproj" />
+    <Project Path="src/SaveSync.Core/SaveSync.Core.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/SaveSync.Core.Tests/SaveSync.Core.Tests.csproj" />
+  </Folder>
 </Solution>
