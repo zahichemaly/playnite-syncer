@@ -3,4 +3,10 @@
   <PropertyGroup>
     <Version>0.1.4</Version>
   </PropertyGroup>
+
+  <!-- Release builds are what gets packaged. Build them reproducibly: source paths in the DLLs and PDBs (including
+       the PDBs' Source Link map) become /_/..., so no local path or Windows user name ends up in a package. -->
+  <PropertyGroup Condition="'$(Configuration)' == 'Release'">
+    <ContinuousIntegrationBuild>true</ContinuousIntegrationBuild>
+  </PropertyGroup>
 </Project>

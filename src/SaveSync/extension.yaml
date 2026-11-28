@@ -5,3 +5,8 @@ Version: 0.1.4
 Module: SaveSync.dll
 Type: GenericPlugin
 Icon: icon.png
+Links:
+  - Name: GitHub
+    Url: https://github.com/zahichemaly/playnite-syncer
+  - Name: Website
+    Url: https://zahichemaly.github.io/playnite-syncer/

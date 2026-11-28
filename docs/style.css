@@ -90,7 +90,13 @@ code {
   font-weight: 600;
   padding: 10px 18px;
   border-radius: 8px;
-  margin-top: 8px;
+  margin: 8px 10px 0 0;
+  border: 1px solid var(--accent);
+}
+
+.button.secondary {
+  background: transparent;
+  color: var(--accent);
 }
 
 .muted { color: var(--muted); }

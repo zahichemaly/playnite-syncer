@@ -22,7 +22,7 @@ You can open it from *Extensions → Save Sync (Phase 0) → Open the Phase 0 lo
 1. Build it if needed: `dotnet build SaveSync.slnx` from the repo root.
 2. In Playnite, open the main menu (☰) → **Settings** → **For developers**.
 3. Under **External extensions**, add this folder and save:
-   `C:\Users\ZC-PC\Documents\Repos\playnite-sync\src\SaveSync\bin\Debug\net462`
+   `<repo>\src\SaveSync\bin\Debug\net462`
 4. **Restart Playnite.** Plugins only load at startup.
 5. Check: the main menu has **Extensions → Save Sync (Phase 0)**.
 
@@ -86,7 +86,7 @@ All of these are under **Extensions → Save Sync (Phase 0)**.
 | B5. Launcher game (optional) | `OnGameStopped` doesn't fire while the game still runs | ⏳ not run |
 | Thread of `OnGameStarting` / `OnGameStopped` | Recorded from the log (UI or background) | **UI thread** (T1, STA) for `OnGameStarting`, `OnGameStarted`, `OnGameStartupCancelled` and `OnGameStopped`. `ActivateGlobalProgress` runs its action on a background thread (T7, MTA) and returns on the UI thread. So all network work must go inside `ActivateGlobalProgress`, never directly in a handler |
 | D1. Sign-in | Account and `drive.file` scope shown | ✅ 02:49, 14 s from browser to done. Google granted exactly `drive.file`, and the refresh token is stored (DPAPI-encrypted) in `google-token.bin` |
-| D2. Upload | File visible in Drive | ✅ 02:50. Created `PlayniteSaveSync/_phase0/` and uploaded `phase0_ZC-PC_20261128-005019.txt` in 3.3 s, including creating both folders |
+| D2. Upload | File visible in Drive | ✅ 02:50. Created `PlayniteSaveSync/_phase0/` and uploaded `phase0_<PC>_20261128-005019.txt` in 3.3 s, including creating both folders |
 | D3–D4. Fresh sign-in sees the earlier file | 1 root folder, file listed and read | ✅ Sign-out revoked access at Google (02:50:35). The new sign-in (02:50:53) saw exactly **1** `PlayniteSaveSync` folder and listed the file from before the revoke, and downloading its content worked |
 | Second PC | Each PC sees the other's file | ⏳ Not run yet. Very likely to pass: the D3–D4 grant was brand new, which is what a second PC gets |
 

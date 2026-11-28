@@ -2,7 +2,7 @@
 
 A [Playnite](https://playnite.link) add-on that keeps your game saves in sync across your PCs through your own Google Drive.
 
-> **Status: test version 0.1.0.** Syncing on game start and exit works and has been tested on one PC, including conflicts. Testing on two real PCs is in progress, and there's no public release yet. See the [roadmap](#roadmap).
+> **Status: version 0.1.4, the first public release.** Syncing on game start and exit works and has been tested on two PCs, including conflicts, offline play and Playnite closing mid-game. See the [roadmap](#roadmap).
 
 <p align="center">
   <img src="src/SaveSync/icon.png" alt="Syncer icon: an arcade joystick" width="128" height="128">
@@ -17,7 +17,7 @@ A [Playnite](https://playnite.link) add-on that keeps your game saves in sync ac
 
 ## Install
 
-1. Get the package, `SaveSync_…_0_1_0.pext`. Until there's a public release, build it yourself with `scripts\pack.ps1` (see [Building from source](#building-from-source)).
+1. Download `Syncer-<version>.pext` from the [latest release](https://github.com/zahichemaly/playnite-syncer/releases/latest).
 2. Drag the `.pext` onto Playnite, or double-click it. Confirm the installation, then restart Playnite.
 3. Open **Extensions → Syncer → Settings…** and click **Sign in to Google**. **Use the same Google account on every PC.**
 
@@ -76,7 +76,7 @@ You need Windows and the [.NET SDK](https://dotnet.microsoft.com/download) 9.0.2
    dotnet build SaveSync.slnx
    ```
 4. To try it, open **Settings → For developers → External extensions** in Playnite, add `src\SaveSync\bin\Debug\net462`, and restart Playnite.
-5. To make an installable package, run the script below. It needs Playnite installed, because it uses Playnite's Toolbox. The package lands in `artifacts\`.
+5. To make an installable package, run the script below. It builds in Release mode, checks that the package contains no local paths, and writes `artifacts\Syncer-<version>.pext` with its SHA-256 next to it. Playnite doesn't need to be installed.
    ```powershell
    .\scripts\pack.ps1
    ```
@@ -102,7 +102,30 @@ The Google Drive tests include live tests against your real Drive. They're skipp
 | `src/SaveSync.GoogleDrive` | Google sign-in and the Google Drive storage |
 | `tests/` | Tests, including simulations of several PCs |
 | `scripts/pack.ps1` | Builds the installable `.pext` |
+| `.github/workflows/release.yml` | Builds, tests and packs a release on GitHub |
+| `notes/releases/` | Release notes, one file per version |
 | `PLAN.md` | Design and implementation plan |
+
+## Releasing
+
+Releases are built on GitHub by the [release workflow](.github/workflows/release.yml), not on a PC.
+
+**Once:** add the repository secret `GOOGLE_CLIENT_JSON` under **Settings → Secrets and variables → Actions**, with the contents of the Desktop app OAuth client JSON. The workflow writes it into the package, which is how users sign in. It never goes into the repository.
+
+**For each release:**
+
+1. Change the version in `Directory.Build.props` and `src/SaveSync/extension.yaml`.
+2. Write the release notes in `notes/releases/<version>.md`.
+3. Commit and push to `main`, then tag that commit and push the tag:
+   ```powershell
+   git tag v0.1.4
+   ```
+   ```powershell
+   git push origin v0.1.4
+   ```
+4. The workflow checks the versions, runs the tests, packs `Syncer-<version>.pext`, and **publishes** the release with the notes and the package's SHA-256. It's public right away and becomes the latest release. If a check or test fails, nothing is published.
+
+**Before tagging, try the build:** run **Actions → Release → Run workflow** on `main`. It does everything except publishing, and keeps the `.pext` on the run's page for 14 days, so you can install it and test it first.
 
 ## Roadmap
 
@@ -110,7 +133,7 @@ The Google Drive tests include live tests against your real Drive. They're skipp
 - [x] Phase 1: core sync engine
 - [x] Phase 2: Google Drive storage
 - [x] Phase 3: Playnite integration (sync on launch and exit, dialogs, set-up window)
-- [ ] Phase 4: installable package (done) and testing on two PCs (in progress)
+- [x] Phase 4: installable package, testing on two PCs, and the first release
 - [ ] Phase 5: restoring older versions from Playnite, automatic save-folder suggestions
 
 ## License

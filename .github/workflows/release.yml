@@ -1,0 +1,138 @@
+name: Release
+
+# Push a tag like v0.1.4 to build, test and pack Syncer and publish a GitHub release with the .pext attached.
+# The release is public as soon as this finishes, and becomes the "latest release" that the README and website
+# link to. Nothing is published if a check or test fails.
+#
+# Dry run first: Actions > Release > Run workflow (on main). Same build, tests and package; the .pext is kept as
+# a download on the run page and no release is created.
+#
+# Needs the repository secret GOOGLE_CLIENT_JSON: the Desktop app OAuth client JSON from the Google Cloud console.
+# It's written into the package (that's how users sign in) and never into the repository.
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build, test and pack
+    runs-on: windows-latest
+    outputs:
+      version: ${{ steps.pack.outputs.version }}
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Set up .NET
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Check the version
+        shell: pwsh
+        env:
+          IS_RELEASE: ${{ github.event_name == 'push' && github.ref_type == 'tag' }}
+        run: |
+          $props = @(([xml](Get-Content Directory.Build.props -Raw)).Project.PropertyGroup | ForEach-Object { $_.Version } | Where-Object { $_ })[0]
+          $yaml = (Select-String -Path src/SaveSync/extension.yaml -Pattern '^\s*Version:\s*(\S+)').Matches[0].Groups[1].Value
+          if ($props -ne $yaml) { throw "Directory.Build.props says $props but src/SaveSync/extension.yaml says $yaml. Change both together." }
+          Write-Output "Version $props"
+
+          $notes = "notes/releases/$props.md"
+          if ($env:IS_RELEASE -eq 'true') {
+            if ($env:GITHUB_REF_NAME -ne "v$props") { throw "The tag is $env:GITHUB_REF_NAME but the version is $props. Tag the release v$props." }
+            git merge-base --is-ancestor $env:GITHUB_SHA origin/main
+            if ($LASTEXITCODE -ne 0) { throw "The tagged commit isn't on main. Releases are made from main." }
+            if (-not (Test-Path $notes)) { throw "$notes is missing. Write the release notes, commit them, and tag again." }
+          } elseif (-not (Test-Path $notes)) {
+            Write-Output "::warning::$notes is missing. A release for this version would fail until it's written."
+          }
+
+      - name: Add the Google client
+        shell: pwsh
+        env:
+          GOOGLE_CLIENT_JSON: ${{ secrets.GOOGLE_CLIENT_JSON }}
+        run: |
+          if ([string]::IsNullOrWhiteSpace($env:GOOGLE_CLIENT_JSON)) {
+            throw "The repository secret GOOGLE_CLIENT_JSON isn't set. Add the Desktop app OAuth client JSON under Settings > Secrets and variables > Actions."
+          }
+          try { $client = $env:GOOGLE_CLIENT_JSON | ConvertFrom-Json } catch { throw "The GOOGLE_CLIENT_JSON secret isn't valid JSON." }
+          if (-not $client.installed.client_id -or -not $client.installed.client_secret) {
+            throw "The GOOGLE_CLIENT_JSON secret must be a Desktop app client: an 'installed' block with client_id and client_secret."
+          }
+          [IO.File]::WriteAllText((Join-Path $PWD 'google-client.json'), $env:GOOGLE_CLIENT_JSON, [Text.UTF8Encoding]::new($false))
+          Write-Output "google-client.json written for the package."
+
+      - name: Run the tests
+        shell: pwsh
+        run: |
+          dotnet test tests/SaveSync.Core.Tests -c Release --nologo
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          dotnet test tests/SaveSync.GoogleDrive.Tests -c Release --nologo
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Pack
+        id: pack
+        shell: pwsh
+        run: ./scripts/pack.ps1
+
+      - name: Keep the package
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: Syncer-${{ steps.pack.outputs.version }}
+          path: |
+            artifacts/Syncer-${{ steps.pack.outputs.version }}.pext
+            artifacts/Syncer-${{ steps.pack.outputs.version }}.pext.sha256
+          if-no-files-found: error
+          retention-days: 14
+
+  release:
+    name: Publish the release
+    needs: build
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Get the package
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: Syncer-${{ needs.build.outputs.version }}
+          path: dist
+
+      - name: Publish the release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ needs.build.outputs.version }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          sha256=$(cut -d' ' -f1 "dist/Syncer-$VERSION.pext.sha256")
+          {
+            cat "notes/releases/$VERSION.md"
+            printf '\n---\n\nSHA-256 of `Syncer-%s.pext`: `%s`\n' "$VERSION" "$sha256"
+          } > release-notes.md
+          gh release create "$TAG" "dist/Syncer-$VERSION.pext" \
+            --verify-tag --latest \
+            --title "Syncer $VERSION" \
+            --notes-file release-notes.md
+          echo "Published: https://github.com/$GH_REPO/releases/tag/$TAG"
