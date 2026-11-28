@@ -95,7 +95,7 @@ namespace SaveSync.Settings
         /// write "nothing" back as the chosen service.
         /// </summary>
         public IReadOnlyList<ProviderOption> ProviderOptions =>
-            providerOptions ?? (providerOptions = plugin.Coordinator.Providers.All.Select(p => new ProviderOption(p.Id, p.Name)).ToList());
+            providerOptions ?? (providerOptions = plugin.Coordinator.Providers.All.Select(p => new ProviderOption(p.Id, p.DisplayName)).ToList());
 
         /// <summary>The service chosen in the list. An empty choice, which WPF sends when the list's selection is lost, is ignored.</summary>
         public string SelectedProviderId
@@ -111,15 +111,17 @@ namespace SaveSync.Settings
         }
 
         // Labels that name the cloud provider chosen in the settings.
-        public string AccountHeading => $"{Provider.ServiceName} account";
+        public string AccountHeading => Provider.AccountHeading;
 
-        public string SignInText => $"Sign in to {Provider.ServiceName}…";
+        public string SignInText => Provider.SignInLabel;
+
+        public string SignOutText => Provider.SignOutLabel;
 
         public string ProviderStatus => Provider.SetupStatus;
 
-        public string FolderHeading => $"{Provider.Name} folder";
+        public string FolderHeading => Provider.FolderHeading;
 
-        public string FolderHint => $"Saves are stored in this folder in {Provider.Name}. Use the same name on every PC.";
+        public string FolderHint => Provider.FolderHint;
 
         public string SnapshotsLabel => $"Versions to keep per game in {Provider.Name}";
 
@@ -167,7 +169,7 @@ namespace SaveSync.Settings
 
         private void RefreshProviderLabels()
         {
-            foreach (var label in new[] { nameof(SelectedProviderId), nameof(AccountHeading), nameof(SignInText), nameof(ProviderStatus), nameof(FolderHeading), nameof(FolderHint), nameof(SnapshotsLabel) })
+            foreach (var label in new[] { nameof(SelectedProviderId), nameof(AccountHeading), nameof(SignInText), nameof(SignOutText), nameof(ProviderStatus), nameof(FolderHeading), nameof(FolderHint), nameof(SnapshotsLabel) })
             {
                 OnPropertyChanged(label);
             }
@@ -180,11 +182,11 @@ namespace SaveSync.Settings
             var folder = Settings.DriveRootFolderName?.Trim();
             if (string.IsNullOrEmpty(folder))
             {
-                errors.Add($"The {provider.Name} folder name can't be empty.");
+                errors.Add($"The name under \"{provider.FolderHeading}\" can't be empty.");
             }
             else if (folder.IndexOfAny(new[] { '/', '\\', '\'' }) >= 0)
             {
-                errors.Add($"The {provider.Name} folder name can't contain / \\ or '.");
+                errors.Add($"The name under \"{provider.FolderHeading}\" can't contain / \\ or '.");
             }
 
             if (Settings.SnapshotsToKeep < 1 || Settings.SnapshotsToKeep > 100)
@@ -212,18 +214,18 @@ namespace SaveSync.Settings
             var check = Interlocked.Increment(ref accountCheck);
             if (!provider.HasStoredSignIn)
             {
-                AccountStatus = "Not signed in.";
+                AccountStatus = provider.NotSignedInStatus;
                 return;
             }
 
-            AccountStatus = $"Checking the {provider.ServiceName} account…";
+            AccountStatus = $"Checking {provider.ServiceName}…";
             Task.Run(async () =>
             {
                 string status;
                 try
                 {
                     var account = await provider.GetAccountAsync(CancellationToken.None).ConfigureAwait(false);
-                    status = $"Signed in as {account}.";
+                    status = provider.SignedInStatus(account);
                 }
                 catch (Exception e) when (provider.IsSignInProblem(e))
                 {
@@ -231,7 +233,7 @@ namespace SaveSync.Settings
                 }
                 catch (Exception e)
                 {
-                    status = "Signed in, but the account couldn't be checked: " + provider.Describe(e);
+                    status = provider.UncheckedStatus(provider.Describe(e));
                 }
 
                 if (check == Volatile.Read(ref accountCheck))
@@ -244,10 +246,11 @@ namespace SaveSync.Settings
         private void SignIn()
         {
             Interlocked.Increment(ref accountCheck);
-            var account = plugin.Coordinator.SignIn(Provider);
+            var provider = Provider;
+            var account = plugin.Coordinator.SignIn(provider);
             if (account != null)
             {
-                AccountStatus = $"Signed in as {account}.";
+                AccountStatus = provider.SignedInStatus(account);
             }
             else
             {
@@ -258,8 +261,7 @@ namespace SaveSync.Settings
         private void SignOut()
         {
             var provider = Provider;
-            if (Ui.Ask(api, $"Sign out of {provider.ServiceName} on this PC?\n\nSaves stop syncing on this PC until you sign in again. Nothing is deleted.",
-                    MessageBoxImage.Question, "Sign out", "Cancel") != 0)
+            if (Ui.Ask(api, provider.SignOutQuestion, MessageBoxImage.Question, provider.SignOutLabel, "Cancel") != 0)
             {
                 return;
             }
@@ -267,8 +269,8 @@ namespace SaveSync.Settings
             Interlocked.Increment(ref accountCheck);
             var outcome = Ui.Run(api, "Syncer: signing out…", false, cancel => provider.SignOutAsync(cancel));
             AccountStatus = outcome.Error != null ? "Sign-out failed: " + provider.Describe(outcome.Error)
-                : outcome.Value != null ? "Not signed in on this PC. " + outcome.Value
-                : "Not signed in.";
+                : outcome.Value != null ? provider.NotSignedInStatus + " " + outcome.Value
+                : provider.NotSignedInStatus;
         }
     }
 

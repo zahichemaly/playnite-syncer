@@ -133,7 +133,7 @@ namespace SaveSync.Configure
 
             if (outcome.Value.Count == 0)
             {
-                Status = $"{provider.Name} has no synced games yet. Set this game up here first; other PCs can then pick it.";
+                Status = $"{Ui.Sentence(provider.Name)} has no synced games yet. Set this game up here first; other PCs can then pick it.";
                 return;
             }
 
@@ -170,7 +170,7 @@ namespace SaveSync.Configure
             if (outcome.Error != null)
             {
                 Status = quietIfMissing && provider.IsSignInProblem(outcome.Error)
-                    ? $"Syncer isn't signed in to {provider.ServiceName}. Saving asks you to sign in."
+                    ? $"{provider.NotSignedIn}. Saving asks you to {provider.SignInVerb}."
                     : $"Couldn't check {provider.Name}: " + provider.Describe(outcome.Error);
                 return;
             }
@@ -179,7 +179,7 @@ namespace SaveSync.Configure
             {
                 if (!quietIfMissing)
                 {
-                    Status = $"{provider.Name} has no setup for '{id}' yet.";
+                    Status = $"{Ui.Sentence(provider.Name)} has no setup for '{id}' yet.";
                 }
 
                 return;

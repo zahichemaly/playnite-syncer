@@ -324,13 +324,13 @@ namespace SaveSync.Services
         public bool OfferSignIn(string problem, string declineLabel)
         {
             var provider = Provider;
-            var choice = Ui.Ask(api, problem + "\n\n" + provider.SignInReasons + $"\n\nSign in now? {provider.SignInHow}.",
-                MessageBoxImage.Warning, "Sign in now", declineLabel);
+            var choice = Ui.Ask(api, problem + "\n\n" + provider.SignInReasons + $"\n\n{provider.SignInPrompt} {provider.SignInHow}.",
+                MessageBoxImage.Warning, provider.SignInButton, declineLabel);
             return choice == 0 && SignIn() != null;
         }
 
         /// <summary>"Syncer isn't signed in to Google, so it can't …": the start of a sign-in problem.</summary>
-        public string NotSignedIn(string consequence) => $"Syncer isn't signed in to {Provider.ServiceName}, so {consequence}";
+        public string NotSignedIn(string consequence) => $"{Provider.NotSignedIn}, so {consequence}";
 
         /// <summary>
         /// <see cref="Ui.Run{T}"/> for cloud work. If it fails because Syncer isn't signed in, offers to sign in
@@ -418,7 +418,7 @@ namespace SaveSync.Services
             var result = outcome.Value;
             if (result.NothingInCloud)
             {
-                api.Dialogs.ShowMessage($"{provider.Name} has no saves for {game.Name} yet.", Ui.Caption);
+                api.Dialogs.ShowMessage($"{Ui.Sentence(provider.Name)} has no saves for {game.Name} yet.", Ui.Caption);
             }
             else if (result.AlreadyUpToDate)
             {
@@ -556,7 +556,7 @@ namespace SaveSync.Services
                     return;
                 }
 
-                NotifyPending(game, $"Syncer isn't signed in to {provider.ServiceName}.");
+                NotifyPending(game, provider.NotSignedIn + ".");
                 return;
             }
 
@@ -572,7 +572,7 @@ namespace SaveSync.Services
             switch (result.Outcome)
             {
                 case ExitOutcome.CloudUnavailable:
-                    NotifyPending(game, $"{provider.Name} couldn't be reached: " + provider.Describe(result.Error));
+                    NotifyPending(game, $"{Ui.Sentence(provider.Name)} couldn't be reached: " + provider.Describe(result.Error));
                     return;
                 case ExitOutcome.Deferred:
                     NotifyPending(game, result.Error != null ? provider.Describe(result.Error) : "You chose to decide later.");
@@ -607,7 +607,7 @@ namespace SaveSync.Services
             }
 
             var choice = Ui.Ask(api,
-                $"{provider.Name} has saves for {game.Name} from another PC.\n\nSync this game on this PC too? Its saves are downloaded now and uploaded when you quit.",
+                $"{Ui.Sentence(provider.Name)} has saves for {game.Name} from another PC.\n\nSync this game on this PC too? Its saves are downloaded now and uploaded when you quit.",
                 MessageBoxImage.Question, "Sync it", "Never for this game", "Not now");
             if (choice == 1)
             {
@@ -663,7 +663,7 @@ namespace SaveSync.Services
         {
             api.Notifications.Add(new NotificationMessage(
                 SignInNotificationId,
-                NotSignedIn("your games' saves aren't syncing. Click here to sign in."),
+                NotSignedIn($"your games' saves aren't syncing. Click here to {Provider.SignInVerb}."),
                 NotificationType.Error,
                 () => SignIn()));
         }

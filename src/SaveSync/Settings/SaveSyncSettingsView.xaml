@@ -17,7 +17,7 @@
             <TextBlock Text="{Binding AccountStatus}" TextWrapping="Wrap" Margin="0,0,0,8"/>
             <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
                 <Button Content="{Binding SignInText, Mode=OneWay}" Command="{Binding SignInCommand}" Padding="10,3" Margin="0,0,10,0"/>
-                <Button Content="Sign out" Command="{Binding SignOutCommand}" Padding="10,3"/>
+                <Button Content="{Binding SignOutText, Mode=OneWay}" Command="{Binding SignOutCommand}" Padding="10,3"/>
             </StackPanel>
             <TextBlock Text="{Binding ProviderStatus, Mode=OneWay}" TextWrapping="Wrap" Opacity="0.7" Margin="0,0,0,20"/>
 

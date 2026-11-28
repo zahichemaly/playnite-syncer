@@ -96,6 +96,12 @@ namespace SaveSync.Common
             return error?.Message ?? "Unknown error.";
         }
 
+        /// <summary>The text with its first letter in capitals, for a name that starts a sentence ("the shared folder").</summary>
+        public static string Sentence(string text)
+        {
+            return string.IsNullOrEmpty(text) ? text : char.ToUpper(text[0], CultureInfo.CurrentCulture) + text.Substring(1);
+        }
+
         public static string Size(long bytes)
         {
             if (bytes < 1024)

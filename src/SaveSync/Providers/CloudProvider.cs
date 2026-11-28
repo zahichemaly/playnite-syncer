@@ -37,6 +37,47 @@ namespace SaveSync.Providers
         /// <summary>A line under the account in the settings, such as a setup problem; null for none.</summary>
         public virtual string SetupStatus => null;
 
+        // ---- Wording ----------------------------------------------------------------------------------------------
+        // The defaults suit a service you sign in to. A provider without an account (a shared folder) overrides them.
+
+        /// <summary>How the settings' list of services names it.</summary>
+        public virtual string DisplayName => Name;
+
+        /// <summary>"Syncer isn't signed in to Google": starts a sentence, with no full stop.</summary>
+        public virtual string NotSignedIn => $"Syncer isn't signed in to {ServiceName}";
+
+        /// <summary>Asks to sign in, before <see cref="SignInHow"/>: "Sign in now?".</summary>
+        public virtual string SignInPrompt => "Sign in now?";
+
+        /// <summary>The dialogs' button that signs in.</summary>
+        public virtual string SignInButton => "Sign in now";
+
+        /// <summary>Follows "Click here to": "sign in".</summary>
+        public virtual string SignInVerb => "sign in";
+
+        public virtual string AccountHeading => $"{ServiceName} account";
+
+        /// <summary>The settings' sign-in button.</summary>
+        public virtual string SignInLabel => $"Sign in to {ServiceName}…";
+
+        public virtual string SignOutLabel => "Sign out";
+
+        public virtual string SignOutQuestion =>
+            $"Sign out of {ServiceName} on this PC?\n\nSaves stop syncing on this PC until you sign in again. Nothing is deleted.";
+
+        /// <summary>The settings' account line with no sign-in.</summary>
+        public virtual string NotSignedInStatus => "Not signed in.";
+
+        /// <summary>The settings' account line for a sign-in that works.</summary>
+        public virtual string SignedInStatus(string account) => $"Signed in as {account}.";
+
+        /// <summary>The settings' account line when the account couldn't be checked.</summary>
+        public virtual string UncheckedStatus(string problem) => "Signed in, but the account couldn't be checked: " + problem;
+
+        public virtual string FolderHeading => $"{Ui.Sentence(Name)} folder";
+
+        public virtual string FolderHint => $"Saves are stored in this folder in {Name}. Use the same name on every PC.";
+
         /// <summary>
         /// Where this PC's sync state for this provider is kept, relative to Syncer's data folder. Each provider has
         /// its own: a revision in one cloud means nothing in another.

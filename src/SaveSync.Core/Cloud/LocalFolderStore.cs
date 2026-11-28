@@ -11,11 +11,13 @@ using System.Threading.Tasks;
 namespace SaveSync.Core.Cloud
 {
     /// <summary>
-    /// <see cref="ICloudStore"/> on a plain folder (the folder must already exist). Used by the tests to simulate
-    /// the cloud for several PCs; also works on a network share.
+    /// <see cref="ICloudStore"/> on a plain folder: a network share (a NAS), a folder another app keeps in sync, or,
+    /// in the tests, a folder standing in for the cloud of several PCs.
     /// </summary>
     public sealed class LocalFolderStore : ICloudStore
     {
+        public static readonly TimeSpan DefaultReachTimeout = TimeSpan.FromSeconds(5);
+
         private const string ConfigFile = "game.json";
         private const string StateFile = "state.json";
         private const string SnapshotsFolder = "snapshots";
@@ -24,11 +26,26 @@ namespace SaveSync.Core.Cloud
         private static readonly Regex SafeName = new Regex(@"^[\p{L}\p{N}][\p{L}\p{N}._-]{0,199}$", RegexOptions.CultureInvariant);
 
         private readonly string root;
+        private readonly bool createRoot;
+        private readonly TimeSpan reachTimeout;
 
-        public LocalFolderStore(string rootDirectory)
+        /// <param name="rootDirectory">The folder the games' folders go in.</param>
+        /// <param name="createRoot">
+        /// Create <paramref name="rootDirectory"/> if it's missing but the folder it goes in exists: a share that can be
+        /// reached but has no Syncer folder yet. Otherwise a missing root folder is an error.
+        /// </param>
+        /// <param name="reachTimeout">
+        /// How long to wait for the folder to answer before calling it unreachable (default 5 s). Checking a network
+        /// share whose server is off can otherwise block for half a minute.
+        /// </param>
+        public LocalFolderStore(string rootDirectory, bool createRoot = false, TimeSpan? reachTimeout = null)
         {
             root = rootDirectory;
+            this.createRoot = createRoot;
+            this.reachTimeout = reachTimeout ?? DefaultReachTimeout;
         }
+
+        public string RootDirectory => root;
 
         public Task<IReadOnlyList<string>> ListGameIdsAsync(CancellationToken cancel)
         {
@@ -148,10 +165,31 @@ namespace SaveSync.Core.Cloud
 
         private void EnsureRoot()
         {
-            if (!Directory.Exists(root))
+            if (Exists(root))
             {
-                throw new DirectoryNotFoundException($"The sync folder '{root}' doesn't exist or can't be reached.");
+                return;
             }
+
+            var parent = Path.GetDirectoryName(root);
+            if (createRoot && !string.IsNullOrEmpty(parent) && Exists(parent))
+            {
+                Directory.CreateDirectory(root);
+                return;
+            }
+
+            throw new DirectoryNotFoundException($"The folder '{(createRoot ? parent : root)}' doesn't exist or can't be reached.");
+        }
+
+        /// <summary>Directory.Exists, but an unreachable share counts as an error after <see cref="reachTimeout"/>.</summary>
+        private bool Exists(string path)
+        {
+            var check = Task.Run(() => Directory.Exists(path));
+            if (!check.Wait(reachTimeout))
+            {
+                throw new IOException($"The folder '{path}' didn't answer within {reachTimeout.TotalSeconds:0} seconds. If it's on another device, check that it's on and connected.");
+            }
+
+            return check.Result;
         }
 
         private static string CheckName(string name)

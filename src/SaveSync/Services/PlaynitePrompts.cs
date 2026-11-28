@@ -35,10 +35,10 @@ namespace SaveSync.Services
             {
                 var signInChoice = Ui.AskFromBackground(
                     api,
-                    $"Syncer isn't signed in to {provider.ServiceName}, so it can't get the latest saves for {target.GameName}.\n\n" +
-                    provider.SignInReasons + $"\n\nSign in now? {provider.SignInHow}, and the game starts afterwards.",
+                    $"{provider.NotSignedIn}, so it can't get the latest saves for {target.GameName}.\n\n" +
+                    provider.SignInReasons + $"\n\n{provider.SignInPrompt} {provider.SignInHow}, and the game starts afterwards.",
                     MessageBoxImage.Warning,
-                    "Sign in now",
+                    provider.SignInButton,
                     "Play without syncing",
                     "Cancel launch");
                 SignInRequested = signInChoice == 0;
@@ -79,7 +79,7 @@ namespace SaveSync.Services
                 api,
                 intro + "\n\n" + Details(conflict) + "\n\nWhichever saves get replaced are backed up first.",
                 MessageBoxImage.Warning,
-                $"Use the {provider.Name} saves",
+                $"Use the saves from {provider.Name}",
                 "Keep this PC's saves",
                 "Cancel launch");
 
@@ -111,7 +111,7 @@ namespace SaveSync.Services
                 intro + "\n\n" + Details(conflict) + $"\n\nWhichever saves get replaced are kept: in {provider.Name}'s history or in this PC's backups.",
                 MessageBoxImage.Warning,
                 "Upload this PC's saves",
-                $"Use the {provider.Name} saves",
+                $"Use the saves from {provider.Name}",
                 "Decide later");
 
             return Task.FromResult(choice == 0 ? ExitConflictChoice.UploadMine
@@ -122,7 +122,7 @@ namespace SaveSync.Services
         private string Details(SyncConflict conflict)
         {
             var remote = conflict.Remote;
-            var cloud = $"{provider.Name}: uploaded by {remote.Machine} {Ui.When(remote.UploadedUtc)}, {remote.FileCount} file(s), {Ui.Size(remote.TotalBytes)}.";
+            var cloud = $"{Ui.Sentence(provider.Name)}: uploaded by {remote.Machine} {Ui.When(remote.UploadedUtc)}, {remote.FileCount} file(s), {Ui.Size(remote.TotalBytes)}.";
             var local = $"This PC: {conflict.Local.Files.Count} file(s), {Ui.Size(conflict.Local.TotalBytes)}" +
                         (conflict.Base.LastSyncUtc.HasValue ? $", last synced {Ui.When(conflict.Base.LastSyncUtc.Value)}." : ", never synced.");
             return cloud + "\n" + local;

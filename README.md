@@ -1,8 +1,8 @@
 # Syncer
 
-A [Playnite](https://playnite.link) add-on that keeps your game saves in sync across your PCs through your own Google Drive or MEGA account.
+A [Playnite](https://playnite.link) add-on that keeps your game saves in sync across your PCs through your own Google Drive, your MEGA account, or a folder they share, such as on a NAS.
 
-> **Status: version 0.2.0.** Syncing on game start and exit works and has been tested on two PCs, including conflicts, offline play and Playnite closing mid-game. MEGA support is new in 0.2.0. See the [roadmap](#roadmap).
+> **Status: version 0.2.0.** Syncing on game start and exit works and has been tested on two PCs, including conflicts, offline play and Playnite closing mid-game. MEGA and shared folders are new in 0.2.0. See the [roadmap](#roadmap).
 
 <p align="center">
   <img src="src/SaveSync/icon.png" alt="Syncer icon: an arcade joystick" width="128" height="128">
@@ -13,13 +13,13 @@ A [Playnite](https://playnite.link) add-on that keeps your game saves in sync ac
 - **Before a game starts,** Syncer downloads the newest saves from your cloud if another PC has played since.
 - **After you quit,** it uploads your saves.
 - **Nothing is overwritten silently.** Your local saves are backed up before every download. If both PCs changed the saves, you choose which to keep.
-- **Your cloud, your data.** Saves go to a `PlayniteSaveSync` folder in your own Google Drive or MEGA account, which keeps the last 10 versions of each game's saves.
+- **Your cloud, your data.** Saves go to a `PlayniteSaveSync` folder in your own Google Drive, MEGA account or shared folder, which keeps the last 10 versions of each game's saves.
 
 ## Install
 
 1. Download `Syncer-<version>.pext` from the [latest release](https://github.com/zahichemaly/playnite-syncer/releases/latest).
 2. Drag the `.pext` onto Playnite, or double-click it. Confirm the installation, then restart Playnite.
-3. Open **Extensions → Syncer → Settings…**, choose **Google Drive** or **MEGA**, and sign in. **Use the same service and account on every PC.**
+3. Open **Extensions → Syncer → Settings…**, choose **Google Drive** or **MEGA** and sign in, or choose **Shared folder** and pick the folder. **Use the same service and account, or the same shared folder, on every PC.**
 
 Do this on every PC you play on.
 
@@ -39,13 +39,14 @@ Not sure where a game keeps its saves? [PCGamingWiki](https://www.pcgamingwiki.c
 ## Requirements
 
 - Windows with Playnite 10 (tested with 10.65)
-- A Google account or a MEGA account
+- A Google account, a MEGA account, or a folder all your PCs can reach (a NAS or other network share, or a folder another app keeps in sync)
 
 ## Privacy and safety
 
 - Your sign-in is stored on your PC, encrypted for your Windows account.
 - **Google Drive:** the plugin can only see files it created in your Drive (Google's `drive.file` permission), not the rest of your Drive.
 - **MEGA:** MEGA can't give an app access to just one folder, so Syncer's session could open your whole MEGA account. Syncer only reads and writes its own folder. Your password is used once to sign in and never stored, and **Sign out** ends the session at MEGA.
+- **Shared folder:** your saves stay on your own devices and network; no online service is involved.
 - Save folders with more than 10,000 files or 1 GB are refused. That's almost always a wrong path, such as the game's install folder.
 
 ## Limitations
@@ -54,6 +55,7 @@ Not sure where a game keeps its saves? [PCGamingWiki](https://www.pcgamingwiki.c
 - Don't turn it on for games that already sync their saves elsewhere (for example Steam Cloud).
 - Games started through a separate launcher may look closed to Playnite too early. Use Playnite's tracking settings for that game, or **Upload now** after you quit.
 - **MEGA:** transfers are slower than with Google Drive, often under 1 MB/s, so large saves take a while; the sync dialog shows the progress. MEGA also can't list a single folder, so every sync lists your whole MEGA account, and accounts with many thousands of files sync more slowly.
+- **Shared folder:** each PC needs to reach it when you play. If it can't (the NAS is off, or you're away from home), Syncer waits up to 5 seconds, then asks before you play without syncing; your saves are uploaded the next time you quit with the folder reachable.
 
 ## Troubleshooting
 
@@ -143,7 +145,7 @@ Releases are built on GitHub by the [release workflow](.github/workflows/release
 - [x] Phase 2: Google Drive storage
 - [x] Phase 3: Playnite integration (sync on launch and exit, dialogs, set-up window)
 - [x] Phase 4: installable package, testing on two PCs, and the first release
-- [x] MEGA as a second cloud service (0.2.0)
+- [x] MEGA and shared folders as other places to keep saves (0.2.0)
 - [ ] Phase 5: restoring older versions from Playnite, automatic save-folder suggestions
 
 ## License
