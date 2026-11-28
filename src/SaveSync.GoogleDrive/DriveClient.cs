@@ -509,6 +509,7 @@ namespace SaveSync.GoogleDrive
             bool allowNotFound = false)
         {
             var refreshedToken = false;
+            var networkFailures = 0;
             for (var attempt = 0; ; attempt++)
             {
                 DriveApiException failure = null;
@@ -553,6 +554,19 @@ namespace SaveSync.GoogleDrive
                     {
                         throw failure;
                     }
+                }
+                else
+                {
+                    // No answer at all: most likely no internet. Give up quickly; the caller offers to play
+                    // offline or retries later. One short retry covers a momentary blip.
+                    networkFailures++;
+                    if (networkFailures > retry.MaxNetworkRetries || !retry.IsNetworkAvailable())
+                    {
+                        throw failure;
+                    }
+
+                    await retry.Delay(retry.NetworkRetryDelay, cancel).ConfigureAwait(false);
+                    continue;
                 }
 
                 if (attempt >= retry.MaxRetries)

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Net;
+using System.Net.NetworkInformation;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -47,7 +48,11 @@ namespace SaveSync.GoogleDrive
         public override string ToString() => $"{DisplayName} <{EmailAddress}>";
     }
 
-    /// <summary>Retries for rate limits (429, 403 rateLimitExceeded), server errors (5xx) and network failures.</summary>
+    /// <summary>
+    /// Retries for rate limits (429, 403 rateLimitExceeded) and server errors (5xx): patient, with exponential
+    /// backoff, because Google answered and asked us to wait. Requests that get no answer at all (no internet)
+    /// give up quickly instead, so a launch or quit without internet doesn't sit in a progress dialog for a minute.
+    /// </summary>
     public sealed class DriveRetryPolicy
     {
         public int MaxRetries { get; set; } = 5;
@@ -55,6 +60,14 @@ namespace SaveSync.GoogleDrive
         public TimeSpan BaseDelay { get; set; } = TimeSpan.FromSeconds(1);
 
         public TimeSpan MaxDelay { get; set; } = TimeSpan.FromSeconds(32);
+
+        /// <summary>Retries after a request got no answer at all (e.g. no internet, DNS failure).</summary>
+        public int MaxNetworkRetries { get; set; } = 1;
+
+        public TimeSpan NetworkRetryDelay { get; set; } = TimeSpan.FromSeconds(1);
+
+        /// <summary>When Windows reports no network connection at all, don't retry. Replaceable for tests.</summary>
+        public Func<bool> IsNetworkAvailable { get; set; } = NetworkInterface.GetIsNetworkAvailable;
 
         /// <summary>Replaceable so tests don't actually wait.</summary>
         public Func<TimeSpan, CancellationToken, Task> Delay { get; set; } = Task.Delay;

@@ -18,6 +18,7 @@ namespace SaveSync.GoogleDrive.Tests
 
         private readonly List<TimeSpan> delays = new List<TimeSpan>();
         private readonly FakeTokenSource tokens = new FakeTokenSource();
+        private bool networkAvailable = true;
 
         [Fact]
         public async Task ServerErrors_AreRetriedWithGrowingDelays()
@@ -83,6 +84,31 @@ namespace SaveSync.GoogleDrive.Tests
             await Client(handler).GetUserAsync(CancellationToken.None);
 
             Assert.Equal(2, handler.Requests.Count);
+        }
+
+        [Fact]
+        public async Task NoAnswerAtAll_GivesUpAfterOneQuickRetry()
+        {
+            var handler = new FakeHttpHandler(_ => throw new HttpRequestException("The remote name could not be resolved (simulated)."));
+
+            var error = await Assert.ThrowsAsync<DriveApiException>(() => Client(handler).GetUserAsync(CancellationToken.None));
+
+            // Offline: two attempts one second apart, not the minute-long backoff used for rate limits.
+            Assert.Equal(0, error.StatusCode);
+            Assert.Equal(2, handler.Requests.Count);
+            Assert.Equal(new[] { TimeSpan.FromSeconds(1) }, delays);
+        }
+
+        [Fact]
+        public async Task NoNetworkConnection_GivesUpImmediately()
+        {
+            networkAvailable = false;
+            var handler = new FakeHttpHandler(_ => throw new HttpRequestException("Network unreachable (simulated)."));
+
+            await Assert.ThrowsAsync<DriveApiException>(() => Client(handler).GetUserAsync(CancellationToken.None));
+
+            Assert.Single(handler.Requests);
+            Assert.Empty(delays);
         }
 
         [Fact]
@@ -250,6 +276,7 @@ namespace SaveSync.GoogleDrive.Tests
             return new DriveClient(tokens, new HttpClient(handler), new DriveRetryPolicy
             {
                 MaxRetries = maxRetries,
+                IsNetworkAvailable = () => networkAvailable,
                 Delay = (delay, _) =>
                 {
                     delays.Add(delay);
