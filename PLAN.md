@@ -16,6 +16,7 @@ A Playnite plugin installed on two (or more) PCs that keeps a game's save files 
 | Save locations | Paths entered by hand per game, stored with placeholders. Ludusavi/PCGamingWiki suggestions come in a later phase |
 | Cloud format | Zip snapshots with history, plus a small JSON state file that marks the current one |
 | Game identity | Automatic ID for library games (e.g. `steam-1245620`). Custom games are linked by hand from a list of the games already in Drive |
+| Google client | The app's Desktop-app OAuth client JSON (`google-client.json`) ships next to the DLL, unencrypted: Google treats a desktop app's secret as not confidential. Each user signs in with their own Google account. **Service accounts are ruled out:** Google's docs say they have no Drive storage and can't own files, and the shared drives they'd need require Google Workspace |
 
 ## 3. Feasibility: **feasible**, with the risks below
 
@@ -42,7 +43,7 @@ Ludusavi + the ludusavi-playnite plugin + rclone backs up saves on exit and can 
 
 1. **Early `OnGameStopped`.** Playnite raises it when its tracking decides the game has exited. Games started through a launcher that exits right away can trigger it too early, so the upload would run before the game has written its save. *Mitigation:* use Playnite's per-action tracking settings for those games, add a manual "Upload now" menu item, and keep a configurable settle delay.
 2. **Thread of `OnGameStarting`** wasn't confirmed (probably the UI thread). `ActivateGlobalProgress` copes with either. *Check it in Phase 0.*
-3. **`drive.file` visibility across PCs.** Access should be granted per OAuth client, so both PCs **must use the same client ID** to see each other's files. Google's docs don't state this explicitly. *Check it in Phase 0.* Fallback: `drive.appdata`, a hidden folder that users can't browse.
+3. **`drive.file` visibility across PCs.** Access is granted per OAuth client, so both PCs **must use the same client** (the shipped `google-client.json`). **Phase 0 confirmed it:** after revoking access and signing in again, the new grant saw and read the files the old one created. The physical two-PC check is still to do.
 4. **Games launched outside Playnite** (for example straight from Steam) are not synced.
 5. **Crash, power loss, or Playnite closed mid-session.** `OnGameStopped` never fires. *Mitigation:* write a local "session open" marker at launch. On the next Playnite start, raise a notification that offers to upload.
 6. **Games that already use Steam Cloud.** Syncing them twice can trigger Steam's own conflict prompts. Don't enable this plugin for them (the README will say so).
@@ -80,7 +81,8 @@ The "Browse…" button turns an absolute path back into placeholder form automat
 
 ### 4.3 Local state (`GetPluginUserDataPath()`)
 
-- **Settings:** OAuth client ID and secret, refresh token (encrypted with DPAPI `ProtectedData`, CurrentUser scope), Drive root folder name, number of snapshots to keep, number of local backups to keep, machine name, settle delay.
+- **Settings:** Drive root folder name, number of snapshots to keep, number of local backups to keep, machine name, settle delay. (The OAuth client comes from `google-client.json` in the plugin folder, not from settings.)
+- `google-token.bin`: the refresh token, encrypted with DPAPI `ProtectedData` (CurrentUser scope).
 - `links.json`: maps the Playnite `Game.Id` to a `SyncId`.
 - `state/<SyncId>.json`: `baseRevision`, `baseHash` (the last state this PC synced to), `sessionOpen`, `pendingUpload`.
 - `backups/<SyncId>/*.zip`: a local safety copy, taken **before every overwrite of local files**. The last 5 are kept.
@@ -127,7 +129,7 @@ Then the plugin writes `sessionOpen` locally and a lock to `state.json`. The loc
   - Include and exclude globs.
   - "Preview files" lists the files that would be synced, with their total size.
 - **Settings page:**
-  - Client ID and secret, with **Sign in to Google** and **Sign out** buttons and status.
+  - **Sign in to Google** and **Sign out** buttons, the signed-in account, and whether `google-client.json` was found.
   - Root folder name, snapshots to keep, local backups to keep, settle delay, machine name.
 - **Main menu:** "Save Sync status" lists every linked game with its local and cloud revision.
 
@@ -155,6 +157,8 @@ playnite-sync/
 ### Phase 0: Spike (about half a day). Settle the unknowns before building
 
 Probe build and test steps: [docs/phase0-spike.md](docs/phase0-spike.md).
+
+**Status: passed on 2026-11-28.** Results are in the doc above. Two items are still open but don't block Phase 1: a launcher-based game, and the physical second-PC check.
 
 - Scaffold the plugin, build it with `dotnet build` (no Visual Studio), and load it through Playnite → Settings → For developers → External extensions.
 - Confirm that a 10-second `ActivateGlobalProgress` inside `OnGameStarting` delays the launch, and that `CancelStartup` aborts it. Log which thread it runs on.
@@ -193,12 +197,14 @@ Probe build and test steps: [docs/phase0-spike.md](docs/phase0-spike.md).
 
 ## 6. One-time Google Cloud setup (done by the user; needed before Phase 0's Drive check)
 
-1. Go to console.cloud.google.com and create a project, e.g. "Playnite Save Sync".
-2. Under *APIs & Services*, enable the **Google Drive API**.
-3. Configure the *OAuth consent screen*: user type External, add the scope `.../auth/drive.file`, and add your Google account as a test user.
-4. Under *Credentials*, create an OAuth client ID of type **Desktop app**, and copy the client ID and secret.
-5. **Publish the app** ("In production"), or refresh tokens expire every 7 days. Signing in may show a "Google hasn't verified this app" screen; continue via *Advanced*.
-6. Enter the **same** client ID and secret in the plugin settings on both PCs.
+Status: steps 1–5 done on 2026-11-28 (project `avid-renderer-354814`). Step 6 is still open.
+
+1. Go to console.cloud.google.com and create a project.
+2. Under *APIs & Services → Library*, enable the **Google Drive API**.
+3. In **Google Auth Platform** (formerly *OAuth consent screen*): set user type to External, add your Google account(s) as test users, and under *Data Access* add **only** `.../auth/drive.file`. A restricted scope such as full `.../auth/drive` would force a paid security review before publishing.
+4. Under *Clients*, create a client of type **Desktop app** and click **Download JSON** in the creation dialog. The secret may not be shown again later.
+5. Save the file as `google-client.json` in the repo root. It's git-ignored, and the build copies it next to `SaveSync.dll`.
+6. **Before other people use the plugin:** finish *Branding* (home page, privacy policy, authorized domain) and **publish the app** ("In production"). While it's in Testing, only listed test users can sign in and refresh tokens expire every 7 days.
 
 ## 7. Defaults chosen (change any of them)
 

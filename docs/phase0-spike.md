@@ -44,15 +44,11 @@ Use an installed game that starts quickly, ideally a Steam game. Each launch sho
 
 You can turn either probe off in the plugin settings: main menu → **Add-ons…** → **Extensions settings** → **Generic** → **Save Sync**.
 
-## C. Google Cloud setup (once, before step D)
+## C. Google Cloud setup (once, before step D) ✅ done 2026-11-28
 
-Follow section 6 of [PLAN.md](../PLAN.md). In short:
+Follow section 6 of [PLAN.md](../PLAN.md). The Desktop-app client's JSON is saved as `google-client.json` in the repo root. The build copies it next to `SaveSync.dll`, so no PC needs to enter a client ID or secret. The settings page shows whether the file was found.
 
-1. Create a Google Cloud project and enable the **Google Drive API**.
-2. On the OAuth consent screen, choose External, add the `.../auth/drive.file` scope, and add your Google account as a test user.
-3. Create an OAuth client ID of type **Desktop app**.
-4. Publish the app (**In production**). Otherwise the sign-in expires after 7 days. That's fine for this spike, but not for real use.
-5. Paste the client ID and secret into the **Save Sync** settings page (path in step B) and save.
+The app is still in **Testing**, so each sign-in expires after 7 days. That's fine for this spike.
 
 ## D. Google sign-in and Drive visibility (question 4)
 
@@ -69,8 +65,8 @@ All of these are under **Extensions → Save Sync (Phase 0)**.
 
 **On the second PC** (needed before Phase 2; it can wait):
 
-1. Copy the `bin\Debug\net462` folder over and add it as an external extension (step A).
-2. Enter the **same** client ID and secret, then sign in.
+1. Copy the `bin\Debug\net462` folder over (it includes `google-client.json`) and add it as an external extension (step A).
+2. Sign in. The second account must be listed as a test user while the app is in Testing.
 3. Run **List and read probe files**.
    *Expected:* it shows the first PC's file and "Files from other PCs … : 1".
 4. Run **Upload a probe file** on the second PC, then run **List** on the first PC.
@@ -83,16 +79,29 @@ All of these are under **Extensions → Save Sync (Phase 0)**.
 | Check | Expected | Result |
 |---|---|---|
 | A. Plugin loads | Menu appears | ✅ 2026-11-28 02:25. Playnite logged "Loaded plugin: Save Sync, version 0.0.1". `OnApplicationStarted` ran on the UI thread (T1, STA) |
-| B1. Delay holds the launch | `OnGameStarted` ≥ 10 000 ms after `OnGameStarting` | ✅ in effect, though the 10-second dialog itself wasn't run. In the B3 run the probe dialog kept the handler busy for 9.4 s and the game didn't start. In the B4 run Playnite started the game process (02:27:45.250) in the same millisecond the handler returned |
-| B2. Cancel in the progress dialog | `CancelStartup=True`, `OnGameStartupCancelled` logged, no `OnGameStarted` | ⏳ not run yet |
+| B1. Delay holds the launch | `OnGameStarted` ≥ 10 000 ms after `OnGameStarting` | ✅ Run twice (02:35 and 02:47). `OnGameStarted` came 12 913 ms and 11 922 ms after `OnGameStarting`, about 10 ms after the handler returned. The progress action ran on a background thread (T23, T6) |
+| B2. Cancel in the progress dialog | `CancelStartup=True`, `OnGameStartupCancelled` logged, no `OnGameStarted` | ✅ Covered by two other runs, though this exact combination wasn't run. At 02:35:49, pressing Cancel in a progress dialog (the exit one) made it return `Canceled=True`. B3 shows that `CancelStartup=True` aborts the launch |
 | B3. Direct cancel | Same as B2 | ✅ `CancelStartup=True`. Playnite logged "Game startup cancelled by an extension", `OnGameStartupCancelled` fired, and no process started |
 | B4. Exit dialog | `OnGameStopped` logged right after the game closed; progress returned `Canceled=False` | ✅ Playnite logged the stop at 02:27:53.785 and `OnGameStopped` ran 1.0 s later (`ElapsedSeconds=8`, `ManuallyStopped=False`). The 3-second progress dialog returned `Canceled=False` with no error |
 | B5. Launcher game (optional) | `OnGameStopped` doesn't fire while the game still runs | ⏳ not run |
 | Thread of `OnGameStarting` / `OnGameStopped` | Recorded from the log (UI or background) | **UI thread** (T1, STA) for `OnGameStarting`, `OnGameStarted`, `OnGameStartupCancelled` and `OnGameStopped`. `ActivateGlobalProgress` runs its action on a background thread (T7, MTA) and returns on the UI thread. So all network work must go inside `ActivateGlobalProgress`, never directly in a handler |
-| D1. Sign-in | Account and `drive.file` scope shown | |
-| D2. Upload | File visible in Drive | |
-| D3–D4. Fresh sign-in sees the earlier file | 1 root folder, file listed and read | |
-| Second PC | Each PC sees the other's file | |
+| D1. Sign-in | Account and `drive.file` scope shown | ✅ 02:49, 14 s from browser to done. Google granted exactly `drive.file`, and the refresh token is stored (DPAPI-encrypted) in `google-token.bin` |
+| D2. Upload | File visible in Drive | ✅ 02:50. Created `PlayniteSaveSync/_phase0/` and uploaded `phase0_ZC-PC_20261128-005019.txt` in 3.3 s, including creating both folders |
+| D3–D4. Fresh sign-in sees the earlier file | 1 root folder, file listed and read | ✅ Sign-out revoked access at Google (02:50:35). The new sign-in (02:50:53) saw exactly **1** `PlayniteSaveSync` folder and listed the file from before the revoke, and downloading its content worked |
+| Second PC | Each PC sees the other's file | ⏳ Not run yet. Very likely to pass: the D3–D4 grant was brand new, which is what a second PC gets |
+
+### Conclusion (2026-11-28)
+
+**Phase 0 passed.** All four open questions are answered:
+
+1. A plugin built with only the .NET SDK loads in Playnite 10.65.
+2. Playnite waits for `OnGameStarting`, even for 12+ s, and `CancelStartup` aborts the launch.
+3. `OnGameStopped` fires about 1 s after Playnite sees the game exit. Progress dialogs work there.
+4. With `drive.file`, a new sign-in for the same OAuth client sees and reads files that an earlier, revoked sign-in created.
+
+Still open, but not blocking Phase 1:
+- B5: a launcher-based game (can `OnGameStopped` fire early?).
+- The real two-PC check.
 
 ### Notes from the runs
 
