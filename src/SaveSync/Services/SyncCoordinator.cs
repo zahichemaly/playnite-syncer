@@ -8,6 +8,7 @@ using SaveSync.Core.Model;
 using SaveSync.Core.Paths;
 using SaveSync.Core.Snapshots;
 using SaveSync.Core.Sync;
+using SaveSync.GoogleDrive;
 using SaveSync.Settings;
 using System;
 using System.Collections.Generic;
@@ -25,6 +26,7 @@ namespace SaveSync.Services
     internal sealed class SyncCoordinator
     {
         private const string NotificationPrefix = "SaveSync-";
+        private const string SignInNotificationId = NotificationPrefix + "signin";
 
         private static readonly ILogger logger = LogManager.GetLogger();
         private static readonly Regex UnsafeMachineChars = new Regex("[^A-Za-z0-9._-]", RegexOptions.CultureInvariant);
@@ -111,8 +113,22 @@ namespace SaveSync.Services
                 return;
             }
 
-            var outcome = Ui.Run(api, $"Syncer: getting the latest saves for {game.Name}…", true,
-                cancel => CreateEngine().BeforeLaunchAsync(target, new PlaynitePrompts(api), cancel));
+            ProgressOutcome<LaunchResult> outcome;
+            while (true)
+            {
+                var prompts = new PlaynitePrompts(api);
+                outcome = Ui.Run(api, $"Syncer: getting the latest saves for {game.Name}…", true,
+                    cancel => CreateEngine().BeforeLaunchAsync(target, prompts, cancel));
+
+                // "Sign in now" in the not-signed-in dialog: the engine stopped without changing anything, so sign in
+                // and run the launch sync again. If signing in fails, the same dialog comes back with the other choices.
+                if (!prompts.SignInRequested)
+                {
+                    break;
+                }
+
+                SignIn();
+            }
 
             if (outcome.Canceled)
             {
@@ -168,6 +184,10 @@ namespace SaveSync.Services
             {
                 Task.Run(RefreshCloudGameIdsAsync);
             }
+            else if (Links.All().Any(l => l.IsActive))
+            {
+                NotifySignIn();
+            }
         }
 
         public async Task RefreshCloudGameIdsAsync()
@@ -180,7 +200,60 @@ namespace SaveSync.Services
             catch (Exception e)
             {
                 logger.Warn(e, "Couldn't list the games in Google Drive.");
+                if (Ui.IsSignInProblem(e) && Links.All().Any(l => l.IsActive))
+                {
+                    // The sign-in expired or was removed: say so now rather than at the next game launch.
+                    _ = api.MainView.UIDispatcher.BeginInvoke(new Action(NotifySignIn));
+                }
             }
+        }
+
+        // ---- Google sign-in ----------------------------------------------------------------------------------------
+
+        /// <summary>Opens the browser to sign in to Google. Returns the account, or null if it failed (after saying why) or was cancelled.</summary>
+        public DriveUser SignIn()
+        {
+            var outcome = Ui.Run(api, "Syncer: waiting for you to sign in to Google in your browser… (Cancel to stop waiting)", true,
+                cancel => Google.SignInAsync(cancel));
+            if (outcome.Canceled)
+            {
+                return null;
+            }
+
+            if (outcome.Error != null)
+            {
+                logger.Error(outcome.Error, "Google sign-in failed.");
+                api.Dialogs.ShowErrorMessage("Google sign-in failed:\n" + Ui.Describe(outcome.Error), Ui.Caption);
+                return null;
+            }
+
+            logger.Info("Signed in to Google.");
+            api.Notifications.Remove(SignInNotificationId);
+            Task.Run(RefreshCloudGameIdsAsync);
+            return outcome.Value;
+        }
+
+        /// <summary>Explains that Syncer isn't signed in and offers to sign in. True if the user is signed in afterwards.</summary>
+        public bool OfferSignIn(string problem, string declineLabel)
+        {
+            var choice = Ui.Ask(api, problem + "\n\n" + Ui.SignInReasons + "\n\nSign in now? Your browser opens for it.",
+                MessageBoxImage.Warning, "Sign in now", declineLabel);
+            return choice == 0 && SignIn() != null;
+        }
+
+        /// <summary>
+        /// <see cref="Ui.Run{T}"/> for Google Drive work. If it fails because Syncer isn't signed in, offers to sign in
+        /// (explaining <paramref name="signInProblem"/>) and then runs the work once more.
+        /// </summary>
+        public ProgressOutcome<T> RunSignedIn<T>(string text, bool cancelable, string signInProblem, Func<CancellationToken, Task<T>> work)
+        {
+            var outcome = Ui.Run(api, text, cancelable, work);
+            if (outcome.Error != null && Ui.IsSignInProblem(outcome.Error) && OfferSignIn(signInProblem, "Cancel"))
+            {
+                outcome = Ui.Run(api, text, cancelable, work);
+            }
+
+            return outcome;
         }
 
         public void RememberCloudGame(string syncId)
@@ -230,7 +303,8 @@ namespace SaveSync.Services
             }
 
             // Not cancelable: stopping halfway through replacing save files is worse than waiting.
-            var outcome = Ui.Run(api, $"Syncer: downloading the saves for {game.Name}…", false,
+            var outcome = RunSignedIn($"Syncer: downloading the saves for {game.Name}…", false,
+                $"Syncer isn't signed in to Google, so it can't download the saves for {game.Name}.",
                 cancel => CreateEngine().DownloadLatestAsync(target, cancel));
             if (outcome.Error != null)
             {
@@ -315,7 +389,7 @@ namespace SaveSync.Services
             }
         }
 
-        private void Upload(Game game, GameLink link, TimeSpan settleDelay, bool interactive)
+        private void Upload(Game game, GameLink link, TimeSpan settleDelay, bool interactive, bool offerSignIn = true)
         {
             if (!TryGetTarget(game, link, out var target, out var problem))
             {
@@ -337,6 +411,20 @@ namespace SaveSync.Services
             if (outcome.Canceled)
             {
                 NotifyPending(game, "The upload was cancelled.");
+                return;
+            }
+
+            var cloudError = outcome.Error ?? (outcome.Value.Outcome == ExitOutcome.CloudUnavailable ? outcome.Value.Error : null);
+            if (Ui.IsSignInProblem(cloudError))
+            {
+                logger.Warn(cloudError, $"{game.Name}: upload needs a Google sign-in.");
+                if (offerSignIn && OfferSignIn($"Syncer isn't signed in to Google, so the saves for {game.Name} couldn't be uploaded.", "Later"))
+                {
+                    Upload(game, link, TimeSpan.Zero, interactive, offerSignIn: false);
+                    return;
+                }
+
+                NotifyPending(game, "Syncer isn't signed in to Google.");
                 return;
             }
 
@@ -436,6 +524,15 @@ namespace SaveSync.Services
         private void ClearNotification(Game game)
         {
             api.Notifications.Remove(NotificationPrefix + game.Id);
+        }
+
+        private void NotifySignIn()
+        {
+            api.Notifications.Add(new NotificationMessage(
+                SignInNotificationId,
+                "Syncer isn't signed in to Google, so your games' saves aren't syncing. Click here to sign in.",
+                NotificationType.Error,
+                () => SignIn()));
         }
     }
 }

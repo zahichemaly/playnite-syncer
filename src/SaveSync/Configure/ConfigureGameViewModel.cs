@@ -112,7 +112,9 @@ namespace SaveSync.Configure
 
         private void PickFromDrive()
         {
-            var outcome = Ui.Run(api, "Syncer: listing the games in Google Drive…", true, cancel => coordinator.Google.Store.ListGameIdsAsync(cancel));
+            var outcome = coordinator.RunSignedIn("Syncer: listing the games in Google Drive…", true,
+                "Syncer isn't signed in to Google, so it can't list the games in Google Drive.",
+                cancel => coordinator.Google.Store.ListGameIdsAsync(cancel));
             if (outcome.Canceled)
             {
                 return;
@@ -149,7 +151,12 @@ namespace SaveSync.Configure
                 return;
             }
 
-            var outcome = Ui.Run(api, "Syncer: looking for this game in Google Drive…", true, cancel => coordinator.Google.Store.GetConfigAsync(id, cancel));
+            // Opening the window checks Drive quietly; don't ask to sign in before the user has done anything.
+            Func<CancellationToken, Task<GameSyncConfig>> work = cancel => coordinator.Google.Store.GetConfigAsync(id, cancel);
+            const string text = "Syncer: looking for this game in Google Drive…";
+            var outcome = quietIfMissing
+                ? Ui.Run(api, text, true, work)
+                : coordinator.RunSignedIn(text, true, "Syncer isn't signed in to Google, so it can't read this game's setup from Google Drive.", work);
             if (outcome.Canceled)
             {
                 return;
@@ -157,7 +164,9 @@ namespace SaveSync.Configure
 
             if (outcome.Error != null)
             {
-                Status = "Couldn't check Google Drive: " + Ui.Describe(outcome.Error);
+                Status = quietIfMissing && Ui.IsSignInProblem(outcome.Error)
+                    ? "Syncer isn't signed in to Google. Saving asks you to sign in."
+                    : "Couldn't check Google Drive: " + Ui.Describe(outcome.Error);
                 return;
             }
 
@@ -247,7 +256,8 @@ namespace SaveSync.Configure
                 return;
             }
 
-            var outcome = Ui.Run(api, "Syncer: saving the setup to Google Drive…", true, async cancel =>
+            var outcome = coordinator.RunSignedIn("Syncer: saving the setup to Google Drive…", true,
+                "Syncer isn't signed in to Google, so it can't save this game's setup to Google Drive.", async cancel =>
             {
                 await coordinator.Google.Store.PutConfigAsync(config, cancel).ConfigureAwait(false);
                 return true;

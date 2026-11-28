@@ -1,5 +1,6 @@
 using Playnite.SDK;
 using SaveSync.Core;
+using SaveSync.GoogleDrive;
 using System;
 using System.Globalization;
 using System.Linq;
@@ -64,6 +65,29 @@ namespace SaveSync.Common
         public static int AskFromBackground(IPlayniteAPI api, string message, MessageBoxImage icon, params string[] options)
         {
             return api.MainView.UIDispatcher.Invoke(() => Ask(api, message, icon, options));
+        }
+
+        /// <summary>Why a sign-in can be missing; shown in the sign-in dialogs.</summary>
+        public const string SignInReasons =
+            "This happens after signing out, removing Syncer's access in your Google account, or not using Syncer for 6 months.";
+
+        /// <summary>True if the error, anywhere in its chain, means "sign in to Google again".</summary>
+        public static bool IsSignInProblem(Exception error)
+        {
+            for (var current = error; current != null; current = current.InnerException)
+            {
+                if (current is GoogleSignInRequiredException)
+                {
+                    return true;
+                }
+
+                if (current is AggregateException aggregate && aggregate.InnerExceptions.Any(IsSignInProblem))
+                {
+                    return true;
+                }
+            }
+
+            return false;
         }
 
         /// <summary>The most useful message from an exception chain.</summary>

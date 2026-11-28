@@ -19,6 +19,15 @@ namespace SaveSync.GoogleDrive
         public GoogleAuthException(string message) : base(message) { }
     }
 
+    /// <summary>
+    /// There's no usable Google sign-in on this PC: never signed in, signed out, access removed in the Google
+    /// account, or expired (unused for 6 months). Signing in again fixes it, so callers can offer exactly that.
+    /// </summary>
+    public class GoogleSignInRequiredException : GoogleAuthException
+    {
+        public GoogleSignInRequiredException(string message) : base(message) { }
+    }
+
     /// <summary>Supplies bearer tokens to <see cref="DriveClient"/>. Implemented by <see cref="GoogleAuth"/>; tests use a fake.</summary>
     public interface IAccessTokenSource
     {
@@ -170,7 +179,7 @@ namespace SaveSync.GoogleDrive
                 var refreshToken = LoadRefreshToken();
                 if (refreshToken == null)
                 {
-                    throw new GoogleAuthException("Not signed in to Google. Sign in from Syncer's settings (Add-ons → Extensions settings → Generic → Syncer).");
+                    throw new GoogleSignInRequiredException("Syncer isn't signed in to Google.");
                 }
 
                 TokenResponse token;
@@ -188,7 +197,7 @@ namespace SaveSync.GoogleDrive
                 {
                     // Revoked, expired (7-day limit while the Cloud project is in "Testing"), or unused for 6 months.
                     DeleteRefreshToken();
-                    throw new GoogleAuthException("Google sign-in expired or was revoked. Sign in to Google again. (" + e.Message + ")");
+                    throw new GoogleSignInRequiredException("Syncer's Google sign-in expired or was removed. (" + e.Message + ")");
                 }
 
                 SetAccessToken(token);
@@ -348,7 +357,8 @@ namespace SaveSync.GoogleDrive
             await stream.FlushAsync().ConfigureAwait(false);
         }
 
-        private void SaveRefreshToken(string refreshToken)
+        /// <summary>Stores the refresh token, encrypted for the current Windows user. Internal for tests.</summary>
+        internal void SaveRefreshToken(string refreshToken)
         {
             Directory.CreateDirectory(Path.GetDirectoryName(tokenPath));
             var protectedBytes = ProtectedData.Protect(Encoding.UTF8.GetBytes(refreshToken), Entropy, DataProtectionScope.CurrentUser);

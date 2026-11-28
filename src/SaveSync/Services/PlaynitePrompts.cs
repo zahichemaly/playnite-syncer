@@ -20,8 +20,28 @@ namespace SaveSync.Services
             this.api = api;
         }
 
+        /// <summary>
+        /// The user chose "Sign in now" because Syncer isn't signed in. The launch sync then reports "cancelled";
+        /// the caller signs in and runs the launch sync again.
+        /// </summary>
+        public bool SignInRequested { get; private set; }
+
         public Task<bool> ConfirmPlayOfflineAsync(SyncTarget target, Exception error)
         {
+            if (Ui.IsSignInProblem(error))
+            {
+                var signInChoice = Ui.AskFromBackground(
+                    api,
+                    $"Syncer isn't signed in to Google, so it can't get the latest saves for {target.GameName}.\n\n" +
+                    Ui.SignInReasons + "\n\nSign in now? Your browser opens for it, and the game starts afterwards.",
+                    MessageBoxImage.Warning,
+                    "Sign in now",
+                    "Play without syncing",
+                    "Cancel launch");
+                SignInRequested = signInChoice == 0;
+                return Task.FromResult(signInChoice == 1);
+            }
+
             var choice = Ui.AskFromBackground(
                 api,
                 $"Syncer couldn't check Google Drive for {target.GameName}:\n{Ui.Describe(error)}\n\n" +

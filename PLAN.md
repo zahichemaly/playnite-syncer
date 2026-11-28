@@ -240,6 +240,7 @@ As a sanity check, removing the commit re-check from the engine makes the mid-up
 - The README has install steps (drag the `.pext` onto Playnite, sign in with the same Google account on every PC), troubleshooting (unverified-app screen, 7-day sign-ins while in Testing, logs, getting old versions back by hand), and how to pack.
 - Already covered in Phase 3 testing: the first upload, the other-PC warning, a download with backup, and both conflict dialogs, with a pretend second PC. Still open from the matrix: the real second PC, alternating sessions, offline play, killing Playnite mid-game, a revoked token, several save roots, and different Windows user names.
 - **Google app published (2026-11-28):** the *Branding* is finished and the Google Cloud app is **In production** (section 6, step 6), so new sign-ins no longer expire after 7 days. Still to decide: where to publish releases (e.g. GitHub Releases).
+- **Sign-in prompts (0.1.3, 2026-11-28):** when Syncer isn't signed in, or Google ends the sign-in (`invalid_grant`, which also deletes the stored token), it offers **Sign in now**: at launch (then it syncs and starts the game), after quitting (then it uploads), in *Download saves…* and the set-up window, and as a red notification at startup. Tested in Playnite on ZC-PC after signing out: the launch, quit and startup cases all worked. The expired or revoked case is covered by unit tests (`GoogleAuthTests`). The laptop still needs the 0.1.3 `.pext`.
 
 ### Phase 5: Later
 - Path suggestions from the Ludusavi manifest (PCGamingWiki data).

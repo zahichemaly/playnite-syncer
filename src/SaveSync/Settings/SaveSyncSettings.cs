@@ -137,6 +137,10 @@ namespace SaveSync.Settings
                     var user = await plugin.Google.GetUserAsync(CancellationToken.None).ConfigureAwait(false);
                     AccountStatus = $"Signed in as {user}.";
                 }
+                catch (Exception e) when (Ui.IsSignInProblem(e))
+                {
+                    AccountStatus = "Not signed in: the sign-in expired or was removed. Sign in again.";
+                }
                 catch (Exception e)
                 {
                     AccountStatus = "Signed in, but Google couldn't be reached: " + Ui.Describe(e);
@@ -146,22 +150,15 @@ namespace SaveSync.Settings
 
         private void SignIn()
         {
-            var outcome = Ui.Run(api, "Syncer: waiting for you to sign in to Google in your browser… (Cancel to stop waiting)", true,
-                cancel => plugin.Google.SignInAsync(cancel));
-            if (outcome.Canceled)
+            var user = plugin.Coordinator.SignIn();
+            if (user != null)
             {
-                return;
+                AccountStatus = $"Signed in as {user}.";
             }
-
-            if (outcome.Error != null)
+            else
             {
-                AccountStatus = "Sign-in failed.";
-                api.Dialogs.ShowErrorMessage("Google sign-in failed:\n" + Ui.Describe(outcome.Error), Ui.Caption);
-                return;
+                RefreshAccountStatus();
             }
-
-            AccountStatus = $"Signed in as {outcome.Value}.";
-            Task.Run(plugin.Coordinator.RefreshCloudGameIdsAsync);
         }
 
         private void SignOut()

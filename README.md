@@ -54,7 +54,7 @@ Not sure where a game keeps its saves? [PCGamingWiki](https://www.pcgamingwiki.c
 ## Troubleshooting
 
 - **"Google hasn't verified this app" when signing in:** the app isn't verified by Google yet. Choose **Advanced → Go to …** to continue.
-- **Asked to sign in again:** sign in from Syncer's settings. Google ends a sign-in if it goes unused for 6 months, or if you remove Syncer's access in your Google account.
+- **Asked to sign in again:** click **Sign in now** in the message, or sign in from Syncer's settings. Google ends a sign-in if it goes unused for 6 months, or if you remove Syncer's access in your Google account.
 - **What did Syncer do?** It logs every sync to `%APPDATA%\Playnite\extensions.log`, in lines containing `SaveSync`.
 - **Getting an older version back:**
   - **Before a download replaced them:** your local saves are in the game's **Syncer → Open local backups**.
