@@ -33,7 +33,10 @@ namespace SaveSync
             Directory.CreateDirectory(dataDirectory);
 
             settings = new SaveSyncSettingsViewModel(this, api);
-            var providers = new CloudProviders(new GoogleDriveProvider(dataDirectory, () => settings.Settings));
+            var version = typeof(SaveSyncPlugin).Assembly.GetName().Version.ToString(3);
+            var providers = new CloudProviders(
+                new GoogleDriveProvider(dataDirectory, () => settings.Settings),
+                new MegaProvider(dataDirectory, () => settings.Settings, version));
             Coordinator = new SyncCoordinator(api, providers, () => settings.Settings, dataDirectory);
             Properties = new GenericPluginProperties { HasSettings = true };
         }

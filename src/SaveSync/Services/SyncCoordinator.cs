@@ -60,6 +60,8 @@ namespace SaveSync.Services
         /// </summary>
         public CloudProvider Provider => providers.Get(settings().CloudProviderId);
 
+        public CloudProviders Providers => providers;
+
         public LinkStore Links { get; }
 
         public string MachineName
@@ -128,7 +130,7 @@ namespace SaveSync.Services
             {
                 var prompts = new PlaynitePrompts(api, provider);
                 outcome = Ui.Run(api, $"Syncer: getting the latest saves for {game.Name}…", true,
-                    cancel => CreateEngine(provider).BeforeLaunchAsync(target, prompts, cancel));
+                    (cancel, status) => CreateEngine(provider, status).BeforeLaunchAsync(target, prompts, cancel));
 
                 // "Sign in now" in the not-signed-in dialog: the engine stopped without changing anything, so sign in
                 // and run the launch sync again. If signing in fails, the same dialog comes back with the other choices.
@@ -217,6 +219,22 @@ namespace SaveSync.Services
             }
         }
 
+        /// <summary>The settings now name another provider: start over with it, as at startup.</summary>
+        public void OnProviderChanged()
+        {
+            var provider = Provider;
+            logger.Info($"Syncing saves with {provider.Name} from now on.");
+            api.Notifications.Remove(SignInNotificationId);
+            if (provider.HasStoredSignIn)
+            {
+                Task.Run(RefreshCloudGameIdsAsync);
+            }
+            else if (Links.All().Any(l => l.IsActive))
+            {
+                NotifySignIn();
+            }
+        }
+
         public async Task RefreshCloudGameIdsAsync()
         {
             var provider = Provider;
@@ -224,6 +242,30 @@ namespace SaveSync.Services
             {
                 var store = provider.Store;
                 var ids = new HashSet<string>(await store.ListGameIdsAsync(CancellationToken.None).ConfigureAwait(false), StringComparer.Ordinal);
+
+                // Games set up on this PC that this cloud doesn't have yet, such as after switching to another
+                // provider: put their setup there, so other PCs can find them.
+                var missing = Links.All()
+                    .Where(l => l.IsActive && l.Config != null && !ids.Contains(l.SyncId))
+                    .GroupBy(l => l.SyncId, StringComparer.Ordinal)
+                    .Select(g => g.First())
+                    .ToList();
+                foreach (var link in missing)
+                {
+                    try
+                    {
+                        var config = link.Config;
+                        config.SyncId = link.SyncId;
+                        await store.PutConfigAsync(config, CancellationToken.None).ConfigureAwait(false);
+                        ids.Add(link.SyncId);
+                        logger.Info($"{link.SyncId}: saved its setup to {provider.Name}, which didn't have it.");
+                    }
+                    catch (Exception e)
+                    {
+                        logger.Warn(e, $"{link.SyncId}: couldn't save its setup to {provider.Name}.");
+                    }
+                }
+
                 cloudGameIds = new CloudGameIds(provider.Id, ids);
 
                 // Look up what each set-up game's next launch needs now, so clicking Play doesn't wait for it.
@@ -252,10 +294,13 @@ namespace SaveSync.Services
 
         // ---- Sign-in -----------------------------------------------------------------------------------------------
 
-        /// <summary>Signs in to the provider. Returns the account, or null if it failed (after saying why) or was cancelled.</summary>
-        public string SignIn()
+        /// <summary>
+        /// Signs in to a provider: the settings' choice, or the given one (the settings page signs in to the one it
+        /// shows, which may not be saved yet). Returns the account, or null if it failed (after saying why) or was cancelled.
+        /// </summary>
+        public string SignIn(CloudProvider provider = null)
         {
-            var provider = Provider;
+            provider = provider ?? Provider;
             var outcome = provider.SignIn(api);
             if (outcome.Canceled)
             {
@@ -292,6 +337,12 @@ namespace SaveSync.Services
         /// (explaining <paramref name="signInProblem"/>) and then runs the work once more.
         /// </summary>
         public ProgressOutcome<T> RunSignedIn<T>(string text, bool cancelable, string signInProblem, Func<CancellationToken, Task<T>> work)
+        {
+            return RunSignedIn(text, cancelable, signInProblem, (cancel, status) => work(cancel));
+        }
+
+        /// <summary><see cref="RunSignedIn{T}(string, bool, string, Func{CancellationToken, Task{T}})"/> whose work can add a line to the dialog.</summary>
+        public ProgressOutcome<T> RunSignedIn<T>(string text, bool cancelable, string signInProblem, Func<CancellationToken, Action<string>, Task<T>> work)
         {
             var outcome = Ui.Run(api, text, cancelable, work);
             if (outcome.Error != null && Provider.IsSignInProblem(outcome.Error) && OfferSignIn(signInProblem, "Cancel"))
@@ -356,7 +407,7 @@ namespace SaveSync.Services
             // Not cancelable: stopping halfway through replacing save files is worse than waiting.
             var outcome = RunSignedIn($"Syncer: downloading the saves for {game.Name}…", false,
                 NotSignedIn($"it can't download the saves for {game.Name}."),
-                cancel => CreateEngine(provider).DownloadLatestAsync(target, cancel));
+                (cancel, status) => CreateEngine(provider, status).DownloadLatestAsync(target, cancel));
             if (outcome.Error != null)
             {
                 logger.Error(outcome.Error, $"{game.Name}: download failed.");
@@ -413,7 +464,8 @@ namespace SaveSync.Services
             return localStates.GetOrAdd(provider.Id, _ => new LocalStateStore(Path.Combine(dataDirectory, provider.LocalStateFolder)));
         }
 
-        private SyncEngine CreateEngine(CloudProvider provider)
+        /// <param name="status">Shows a line under the progress dialog's text; transfers report their progress there.</param>
+        private SyncEngine CreateEngine(CloudProvider provider, Action<string> status = null)
         {
             var current = settings();
             return new SyncEngine(
@@ -427,7 +479,28 @@ namespace SaveSync.Services
                     TempDirectory = Path.Combine(dataDirectory, "temp"),
                     Log = message => logger.Info(message),
                     BackgroundWrites = backgroundWrites,
+                    Transfer = status == null ? null : ShowTransfer(status),
                 });
+        }
+
+        /// <summary>"Uploaded 1.2 MB of 3.4 MB", at most five times a second, and always the last one.</summary>
+        private static Action<TransferProgress> ShowTransfer(Action<string> status)
+        {
+            var sinceShown = Stopwatch.StartNew();
+            return progress =>
+            {
+                var finished = progress.TotalBytes.HasValue && progress.Bytes >= progress.TotalBytes.Value;
+                if (!finished && sinceShown.ElapsedMilliseconds < 200)
+                {
+                    return;
+                }
+
+                sinceShown.Restart();
+                var verb = progress.Uploading ? "Uploaded" : "Downloaded";
+                status(progress.TotalBytes.HasValue
+                    ? $"{verb} {Ui.Size(progress.Bytes)} of {Ui.Size(progress.TotalBytes.Value)}"
+                    : $"{verb} {Ui.Size(progress.Bytes)}");
+            };
         }
 
         private bool TryGetTarget(Game game, GameLink link, out SyncTarget target, out string problem)
@@ -456,7 +529,7 @@ namespace SaveSync.Services
             }
 
             var provider = Provider;
-            var outcome = Ui.Run(api, $"Syncer: uploading the saves for {game.Name}…", true, async cancel =>
+            var outcome = Ui.Run(api, $"Syncer: uploading the saves for {game.Name}…", true, async (cancel, status) =>
             {
                 if (settleDelay > TimeSpan.Zero)
                 {
@@ -464,7 +537,7 @@ namespace SaveSync.Services
                     await Task.Delay(settleDelay, cancel).ConfigureAwait(false);
                 }
 
-                return await CreateEngine(provider).AfterExitAsync(target, new PlaynitePrompts(api, provider), cancel).ConfigureAwait(false);
+                return await CreateEngine(provider, status).AfterExitAsync(target, new PlaynitePrompts(api, provider), cancel).ConfigureAwait(false);
             });
 
             if (outcome.Canceled)

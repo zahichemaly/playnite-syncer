@@ -109,15 +109,17 @@ namespace SaveSync.Core.Sync
                 return new Verdict<ExitDecision>(ExitDecision.NoChanges);
             }
 
+            if (remote == null)
+            {
+                // A first upload, or the cloud copy is gone: another account or folder, or deleted. Upload what this
+                // PC has even if it didn't change since its last sync, which was with a cloud copy that's not there.
+                return new Verdict<ExitDecision>(local.IsEmpty ? ExitDecision.NoChanges : ExitDecision.Upload);
+            }
+
             if (baseState.BaseRevision != null && local.ContentHash == baseState.BaseHash)
             {
                 // This session didn't change anything. If the cloud moved on meanwhile, the next launch downloads it.
                 return new Verdict<ExitDecision>(ExitDecision.NoChanges);
-            }
-
-            if (remote == null)
-            {
-                return new Verdict<ExitDecision>(local.IsEmpty ? ExitDecision.NoChanges : ExitDecision.Upload);
             }
 
             if (local.IsEmpty)

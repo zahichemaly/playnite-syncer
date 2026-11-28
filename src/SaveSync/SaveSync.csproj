@@ -23,6 +23,7 @@
   <ItemGroup>
     <ProjectReference Include="..\SaveSync.Core\SaveSync.Core.csproj" />
     <ProjectReference Include="..\SaveSync.GoogleDrive\SaveSync.GoogleDrive.csproj" />
+    <ProjectReference Include="..\SaveSync.Mega\SaveSync.Mega.csproj" />
     <Reference Include="System.Net.Http" />
     <Reference Include="System.Security" />
   </ItemGroup>

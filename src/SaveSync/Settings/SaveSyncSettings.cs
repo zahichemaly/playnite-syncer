@@ -5,6 +5,8 @@ using SaveSync.GoogleDrive;
 using SaveSync.Providers;
 using System;
 using System.Collections.Generic;
+using System.ComponentModel;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
@@ -53,6 +55,8 @@ namespace SaveSync.Settings
         private SaveSyncSettings editingClone;
         private SaveSyncSettings settings;
         private string accountStatus = string.Empty;
+        private int accountCheck;
+        private IReadOnlyList<ProviderOption> providerOptions;
 
         public SaveSyncSettingsViewModel(SaveSyncPlugin plugin, IPlayniteAPI api)
         {
@@ -68,14 +72,45 @@ namespace SaveSync.Settings
             get => settings;
             set
             {
+                if (settings != null)
+                {
+                    settings.PropertyChanged -= OnSettingChanged;
+                }
+
                 settings = value;
+                if (settings != null)
+                {
+                    settings.PropertyChanged += OnSettingChanged;
+                }
+
                 OnPropertyChanged();
+                OnPropertyChanged(nameof(SelectedProviderId));
             }
         }
 
         public string AccountStatus { get => accountStatus; set => SetValue(ref accountStatus, value); }
 
-        // Labels that name the cloud provider in use.
+        /// <summary>
+        /// The cloud services to choose from. Built once: a new list makes WPF's list box drop its selection and
+        /// write "nothing" back as the chosen service.
+        /// </summary>
+        public IReadOnlyList<ProviderOption> ProviderOptions =>
+            providerOptions ?? (providerOptions = plugin.Coordinator.Providers.All.Select(p => new ProviderOption(p.Id, p.Name)).ToList());
+
+        /// <summary>The service chosen in the list. An empty choice, which WPF sends when the list's selection is lost, is ignored.</summary>
+        public string SelectedProviderId
+        {
+            get => Provider.Id;
+            set
+            {
+                if (!string.IsNullOrEmpty(value) && value != Settings.CloudProviderId)
+                {
+                    Settings.CloudProviderId = value;
+                }
+            }
+        }
+
+        // Labels that name the cloud provider chosen in the settings.
         public string AccountHeading => $"{Provider.ServiceName} account";
 
         public string SignInText => $"Sign in to {Provider.ServiceName}…";
@@ -94,16 +129,13 @@ namespace SaveSync.Settings
 
         public ICommand SignOutCommand { get; }
 
-        private CloudProvider Provider => plugin.Coordinator.Provider;
+        /// <summary>The provider chosen in the settings, saved or not yet.</summary>
+        private CloudProvider Provider => plugin.Coordinator.Providers.Get(Settings.CloudProviderId);
 
         public void BeginEdit()
         {
             editingClone = Serialization.GetClone(Settings);
-            foreach (var label in new[] { nameof(AccountHeading), nameof(SignInText), nameof(ProviderStatus), nameof(FolderHeading), nameof(FolderHint), nameof(SnapshotsLabel) })
-            {
-                OnPropertyChanged(label);
-            }
-
+            RefreshProviderLabels();
             RefreshAccountStatus();
         }
 
@@ -116,7 +148,29 @@ namespace SaveSync.Settings
         {
             Settings.DriveRootFolderName = Settings.DriveRootFolderName?.Trim() ?? string.Empty;
             Settings.MachineName = Settings.MachineName?.Trim() ?? string.Empty;
+            Settings.CloudProviderId = Provider.Id;
             plugin.SavePluginSettings(Settings);
+            if (editingClone != null && plugin.Coordinator.Providers.Get(editingClone.CloudProviderId).Id != Settings.CloudProviderId)
+            {
+                plugin.Coordinator.OnProviderChanged();
+            }
+        }
+
+        private void OnSettingChanged(object sender, PropertyChangedEventArgs e)
+        {
+            if (e.PropertyName == nameof(SaveSyncSettings.CloudProviderId))
+            {
+                RefreshProviderLabels();
+                RefreshAccountStatus();
+            }
+        }
+
+        private void RefreshProviderLabels()
+        {
+            foreach (var label in new[] { nameof(SelectedProviderId), nameof(AccountHeading), nameof(SignInText), nameof(ProviderStatus), nameof(FolderHeading), nameof(FolderHint), nameof(SnapshotsLabel) })
+            {
+                OnPropertyChanged(label);
+            }
         }
 
         public bool VerifySettings(out List<string> errors)
@@ -154,6 +208,8 @@ namespace SaveSync.Settings
         private void RefreshAccountStatus()
         {
             var provider = Provider;
+            // A check that finishes after the user picked another provider mustn't overwrite the newer status.
+            var check = Interlocked.Increment(ref accountCheck);
             if (!provider.HasStoredSignIn)
             {
                 AccountStatus = "Not signed in.";
@@ -163,25 +219,32 @@ namespace SaveSync.Settings
             AccountStatus = $"Checking the {provider.ServiceName} account…";
             Task.Run(async () =>
             {
+                string status;
                 try
                 {
                     var account = await provider.GetAccountAsync(CancellationToken.None).ConfigureAwait(false);
-                    AccountStatus = $"Signed in as {account}.";
+                    status = $"Signed in as {account}.";
                 }
                 catch (Exception e) when (provider.IsSignInProblem(e))
                 {
-                    AccountStatus = "Not signed in: the sign-in expired or was removed. Sign in again.";
+                    status = "Not signed in: the sign-in expired or was removed. Sign in again.";
                 }
                 catch (Exception e)
                 {
-                    AccountStatus = "Signed in, but the account couldn't be checked: " + provider.Describe(e);
+                    status = "Signed in, but the account couldn't be checked: " + provider.Describe(e);
+                }
+
+                if (check == Volatile.Read(ref accountCheck))
+                {
+                    AccountStatus = status;
                 }
             });
         }
 
         private void SignIn()
         {
-            var account = plugin.Coordinator.SignIn();
+            Interlocked.Increment(ref accountCheck);
+            var account = plugin.Coordinator.SignIn(Provider);
             if (account != null)
             {
                 AccountStatus = $"Signed in as {account}.";
@@ -201,12 +264,25 @@ namespace SaveSync.Settings
                 return;
             }
 
-            var outcome = Ui.Run(api, "Syncer: signing out…", false, async cancel =>
-            {
-                await provider.SignOutAsync(cancel).ConfigureAwait(false);
-                return true;
-            });
-            AccountStatus = outcome.Error == null ? "Not signed in." : "Sign-out failed: " + provider.Describe(outcome.Error);
+            Interlocked.Increment(ref accountCheck);
+            var outcome = Ui.Run(api, "Syncer: signing out…", false, cancel => provider.SignOutAsync(cancel));
+            AccountStatus = outcome.Error != null ? "Sign-out failed: " + provider.Describe(outcome.Error)
+                : outcome.Value != null ? "Not signed in on this PC. " + outcome.Value
+                : "Not signed in.";
         }
+    }
+
+    /// <summary>A cloud service in the settings' list.</summary>
+    public sealed class ProviderOption
+    {
+        public ProviderOption(string id, string name)
+        {
+            Id = id;
+            Name = name;
+        }
+
+        public string Id { get; }
+
+        public string Name { get; }
     }
 }

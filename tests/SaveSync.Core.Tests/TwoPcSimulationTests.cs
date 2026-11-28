@@ -39,6 +39,26 @@ namespace SaveSync.Core.Tests
         public void Dispose() => temp.Dispose();
 
         [Fact]
+        public async Task UploadsAndDownloads_ReportTheirProgress_UpToTheSnapshotSize()
+        {
+            a.WriteSave("profile/settings.ini", "difficulty=hard");
+            Assert.Equal(ExitOutcome.Uploaded, (await a.PlayAsync("A: chapter 1")).Outcome);
+            var size = (await cloud.GetStateAsync(TestPc.GameSyncId, CancellationToken.None)).SnapshotBytes;
+            Assert.NotNull(size);
+
+            var upload = a.Transfers.Where(t => t.Uploading).ToList();
+            Assert.NotEmpty(upload);
+            Assert.All(upload, t => Assert.Equal(size, t.TotalBytes));
+            Assert.Equal(size.Value, upload.Last().Bytes);
+
+            Assert.Equal(LaunchOutcome.Downloaded, (await b.LaunchAsync()).Outcome);
+            var download = b.Transfers.Where(t => !t.Uploading).ToList();
+            Assert.NotEmpty(download);
+            Assert.Equal(size.Value, download.Last().Bytes);
+            Assert.Equal(size, download.Last().TotalBytes);
+        }
+
+        [Fact]
         public async Task EachSync_LogsHowLongItsStepsTook()
         {
             a.WriteSave("slot1.sav", "A: chapter 1");

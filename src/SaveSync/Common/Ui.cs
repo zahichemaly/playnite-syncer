@@ -38,11 +38,21 @@ namespace SaveSync.Common
         /// </summary>
         public static ProgressOutcome<T> Run<T>(IPlayniteAPI api, string text, bool cancelable, Func<CancellationToken, Task<T>> work)
         {
+            return Run(api, text, cancelable, (cancel, status) => work(cancel));
+        }
+
+        /// <summary>
+        /// <see cref="Run{T}(IPlayniteAPI, string, bool, Func{CancellationToken, Task{T}})"/> whose work can add a second
+        /// line to the dialog, such as how much has been uploaded (null removes it). Callable from any thread.
+        /// </summary>
+        public static ProgressOutcome<T> Run<T>(IPlayniteAPI api, string text, bool cancelable, Func<CancellationToken, Action<string>, Task<T>> work)
+        {
             var value = default(T);
             var result = api.Dialogs.ActivateGlobalProgress(
                 (Func<GlobalProgressActionArgs, Task>)(async progress =>
                 {
-                    value = await Task.Run(() => work(progress.CancelToken)).ConfigureAwait(false);
+                    Action<string> status = detail => progress.Text = detail == null ? text : text + "\n" + detail;
+                    value = await Task.Run(() => work(progress.CancelToken, status)).ConfigureAwait(false);
                 }),
                 new GlobalProgressOptions(text, cancelable) { IsIndeterminate = true });
 

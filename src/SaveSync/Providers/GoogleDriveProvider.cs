@@ -114,7 +114,13 @@ namespace SaveSync.Providers
             return user.ToString();
         }
 
-        public override Task SignOutAsync(CancellationToken cancel) => Auth.SignOutAsync(cancel);
+        public override async Task<string> SignOutAsync(CancellationToken cancel)
+        {
+            // Revoking at Google is best effort and only logged, as before: the token is deleted either way.
+            var revoke = await Auth.SignOutAsync(cancel).ConfigureAwait(false);
+            logger.Info("Signed out of Google. " + revoke);
+            return null;
+        }
 
         protected override bool IsSignInRequired(Exception error) => error is GoogleSignInRequiredException;
     }

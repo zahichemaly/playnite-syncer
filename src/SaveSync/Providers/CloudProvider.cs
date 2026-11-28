@@ -58,7 +58,11 @@ namespace SaveSync.Providers
         /// <summary>The signed-in account as the settings show it, for example "Name &lt;email&gt;".</summary>
         public abstract Task<string> GetAccountAsync(CancellationToken cancel);
 
-        public abstract Task SignOutAsync(CancellationToken cancel);
+        /// <summary>
+        /// Signs out on this PC, and at the service where it can. Returns a problem for the user if the service
+        /// couldn't be told, or null.
+        /// </summary>
+        public abstract Task<string> SignOutAsync(CancellationToken cancel);
 
         /// <summary>True if the error, anywhere in its chain, means "sign in again".</summary>
         public bool IsSignInProblem(Exception error)

@@ -47,6 +47,26 @@ namespace SaveSync.Core.Sync
 
         /// <summary>Writes still running after a sync returned. Share one instance between engines.</summary>
         public BackgroundWrites BackgroundWrites { get; set; } = new BackgroundWrites();
+
+        /// <summary>Gets how far a snapshot upload or download is, many times while it runs. Optional.</summary>
+        public Action<TransferProgress> Transfer { get; set; }
+    }
+
+    public sealed class TransferProgress
+    {
+        public TransferProgress(bool uploading, long bytes, long? totalBytes)
+        {
+            Uploading = uploading;
+            Bytes = bytes;
+            TotalBytes = totalBytes;
+        }
+
+        public bool Uploading { get; }
+
+        public long Bytes { get; }
+
+        /// <summary>Null when it isn't known: downloading a snapshot uploaded before versions recorded its size.</summary>
+        public long? TotalBytes { get; }
     }
 
     public sealed class SyncConflict

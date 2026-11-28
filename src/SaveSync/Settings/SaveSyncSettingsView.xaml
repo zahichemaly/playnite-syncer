@@ -7,6 +7,12 @@
              d:DesignHeight="520" d:DesignWidth="600">
     <ScrollViewer VerticalScrollBarVisibility="Auto">
         <StackPanel Margin="20">
+            <TextBlock Text="Cloud service" FontWeight="Bold" Margin="0,0,0,6"/>
+            <ComboBox ItemsSource="{Binding ProviderOptions, Mode=OneWay}" DisplayMemberPath="Name" SelectedValuePath="Id"
+                      SelectedValue="{Binding SelectedProviderId}" Width="220" HorizontalAlignment="Left" Margin="0,0,0,4"/>
+            <TextBlock TextWrapping="Wrap" Opacity="0.7" Margin="0,0,0,20"
+                       Text="Use the same service on every PC. After switching, each game's saves go to the new service the next time you quit it. Nothing is deleted from the old one."/>
+
             <TextBlock Text="{Binding AccountHeading, Mode=OneWay}" FontWeight="Bold" Margin="0,0,0,8"/>
             <TextBlock Text="{Binding AccountStatus}" TextWrapping="Wrap" Margin="0,0,0,8"/>
             <StackPanel Orientation="Horizontal" Margin="0,0,0,6">

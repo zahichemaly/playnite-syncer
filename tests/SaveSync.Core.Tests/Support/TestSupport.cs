@@ -257,11 +257,15 @@ namespace SaveSync.Core.Tests.Support
                 SnapshotsToKeep = snapshotsToKeep,
                 Log = LogLines.Add,
                 BackgroundWrites = BackgroundWrites,
+                Transfer = Transfers.Add,
             });
             Target = new SyncTarget(GameSyncId, "Test Game", new[] { new ResolvedRoot(SavesDirectory) });
         }
 
         public string Name { get; }
+
+        /// <summary>Every progress report from snapshot uploads and downloads, in order.</summary>
+        public List<TransferProgress> Transfers { get; } = new List<TransferProgress>();
 
         public string SavesDirectory { get; }
 

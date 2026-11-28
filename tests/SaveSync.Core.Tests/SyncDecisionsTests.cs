@@ -47,6 +47,9 @@ namespace SaveSync.Core.Tests
         // First upload ever, unless there's nothing to upload.
         [InlineData("h1", 0, null, 0, null, ExitDecision.Upload, null)]
         [InlineData("", 0, null, 0, null, ExitDecision.NoChanges, null)]
+        // The cloud copy is gone (another account or folder, or deleted): put this PC's saves there, even unchanged.
+        [InlineData("h1", 1, "h1", 0, null, ExitDecision.Upload, null)]
+        [InlineData("", 1, "h1", 0, null, ExitDecision.NoChanges, null)]
         // Normal case: local changed, cloud didn't.
         [InlineData("h3", 1, "h1", 1, "h1", ExitDecision.Upload, null)]
         // Another PC uploaded while this one played.

@@ -22,6 +22,9 @@ namespace SaveSync.Core.Model
         /// </summary>
         public string SnapshotRef { get; set; }
 
+        /// <summary>The snapshot zip's size, for download progress. Null in states written before 0.2.0.</summary>
+        public long? SnapshotBytes { get; set; }
+
         /// <summary><see cref="SaveManifest.ContentHash"/> of the current snapshot.</summary>
         public string ContentHash { get; set; }
 
