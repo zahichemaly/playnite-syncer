@@ -1,0 +1,208 @@
+# Playnite Save Sync: feasibility and implementation plan
+
+## 1. Goal
+
+A Playnite plugin installed on two (or more) PCs that keeps a game's save files in sync through Google Drive:
+
+- **Before launch:** pull the newest saves from Drive, if the cloud has something newer.
+- **After exit:** push the local saves to Drive.
+- Each game has a **sync ID** that links it across PCs.
+
+## 2. Decisions taken
+
+| Topic | Decision |
+|---|---|
+| Drive access | Google Drive REST API v3, called directly by the plugin (OAuth desktop flow) |
+| Save locations | Paths entered by hand per game, stored with placeholders. Ludusavi/PCGamingWiki suggestions come in a later phase |
+| Cloud format | Zip snapshots with history, plus a small JSON state file that marks the current one |
+| Game identity | Automatic ID for library games (e.g. `steam-1245620`). Custom games are linked by hand from a list of the games already in Drive |
+
+## 3. Feasibility: **feasible**, with the risks below
+
+### Verified facts
+
+| Fact | Source | Consequence |
+|---|---|---|
+| Playnite **10.65** is installed at `D:\Playnite`. The plugin SDK is **PlayniteSDK 6.19.0** and targets **.NET Framework 4.6.2** | Local registry, nuget.org, Playnite docs | The plugin is a C# `GenericPlugin` targeting net462 |
+| `OnGameStarting` is called **synchronously**. Playnite waits for every plugin's handler to return before it starts the game process. `args.CancelStartup = true` aborts the launch | Playnite source: `GamesEditor.PlayGame`, `ExtensionFactory.Controllers_Starting` | The download can run before launch, and the launch can be cancelled on a conflict or error |
+| `OnGameStopped` is also called synchronously, with `ElapsedSeconds` and `ManuallyStopped` | `ExtensionFactory.InvokeOnGameStopped` | The upload runs after exit, inside a progress dialog |
+| `Dialogs.ActivateGlobalProgress(...)` shows a blocking progress dialog that can be cancelled and runs the work in the background | SDK docs | Every network call is wrapped in it, so Playnite doesn't freeze |
+| `Game.Id` is `Guid.NewGuid()`, so it **differs on each PC**. `PluginId` + `GameId` (for example the Steam app ID) stay the same for library games | `DatabaseObject.cs`, `Game.cs` | We need our own sync ID. It can be derived automatically for library games |
+| Playnite ships **Newtonsoft.Json 10.0.3**, and it doesn't support loading two versions of one assembly. Google's .NET client libraries need Newtonsoft 13 | `Playnite.csproj`, SDK docs | **Don't use the `Google.Apis.*` NuGet packages.** Call the Drive REST API with `HttpClient`. Compile against Newtonsoft.Json 10.0.3 but don't bundle it; Playnite supplies it at runtime |
+| `Playnite.SDK.Data.Serialization` has no JSON implementation of its own (the SDK DLL doesn't reference Newtonsoft); Playnite injects it at runtime | Reflection on `Playnite.SDK.dll` 6.19.0 | Use Newtonsoft directly in sync code, so unit tests can run outside Playnite |
+| Google treats desktop apps as public clients: the client secret is not confidential, and PKCE plus a loopback redirect is the recommended flow. `drive.file` is a *non-sensitive* scope | Google OAuth docs | The OAuth flow needs no backend server |
+| An External OAuth app in **"Testing"** status gets refresh tokens that **expire after 7 days** | Google OAuth docs | The Google Cloud project must be set to **"In production"** |
+| .NET SDK 10.0.404 is installed. Visual Studio is not | Local check | **Confirmed in Phase 0:** `dotnet build` compiles the plugin (including WPF XAML) from an SDK-style csproj plus `Microsoft.NETFramework.ReferenceAssemblies`. Playnite's own Toolbox template is SDK-style too |
+
+### Existing alternative (looked at, doesn't fully fit)
+
+Ludusavi + the ludusavi-playnite plugin + rclone backs up saves on exit and can upload them to Google Drive. Its restore-before-play does **not** pull from the cloud first, though; cloud download is manual, and conflicts are resolved by hand. That doesn't meet the "sync before launch" requirement, so building our own plugin is justified. Its save-location manifest is still useful later (Phase 5).
+
+### Risks and limitations
+
+1. **Early `OnGameStopped`.** Playnite raises it when its tracking decides the game has exited. Games started through a launcher that exits right away can trigger it too early, so the upload would run before the game has written its save. *Mitigation:* use Playnite's per-action tracking settings for those games, add a manual "Upload now" menu item, and keep a configurable settle delay.
+2. **Thread of `OnGameStarting`** wasn't confirmed (probably the UI thread). `ActivateGlobalProgress` copes with either. *Check it in Phase 0.*
+3. **`drive.file` visibility across PCs.** Access should be granted per OAuth client, so both PCs **must use the same client ID** to see each other's files. Google's docs don't state this explicitly. *Check it in Phase 0.* Fallback: `drive.appdata`, a hidden folder that users can't browse.
+4. **Games launched outside Playnite** (for example straight from Steam) are not synced.
+5. **Crash, power loss, or Playnite closed mid-session.** `OnGameStopped` never fires. *Mitigation:* write a local "session open" marker at launch. On the next Playnite start, raise a notification that offers to upload.
+6. **Games that already use Steam Cloud.** Syncing them twice can trigger Steam's own conflict prompts. Don't enable this plugin for them (the README will say so).
+7. **Clock differences between PCs.** Sync decisions use content hashes and revision numbers, never timestamps. Timestamps are only shown to the user.
+
+## 4. Design
+
+### 4.1 Google Drive layout (under *My Drive*)
+
+```
+PlayniteSaveSync/
+  <SyncId>/                          e.g. steam-1245620, custom-hollow-knight
+    game.json                        shared config: display name, save roots (with placeholders), include/exclude globs
+    state.json                       commit point: { revision, snapshotFile, sha256, uploadedAt, machine, lockedBy? }
+    snapshots/
+      r0012_2026-11-28T20-15-03Z_GAMING-PC.zip
+      r0011_...zip                   last N kept (default 10), older ones deleted
+```
+
+- **The "current" save is whatever `state.json` points to.** A new snapshot is uploaded first. `state.json` is updated **last**, so an interrupted upload never leaves a half-written current save.
+- Inside a zip, each save root gets its own prefix (`root0/…`, `root1/…`), so a game can have several save folders.
+- `game.json` lives in Drive. The second PC only links the game; the paths come down with it.
+
+### 4.2 Path placeholders
+
+| Placeholder | Resolves to |
+|---|---|
+| `%USERPROFILE%`, `%APPDATA%`, `%LOCALAPPDATA%`, `%PUBLIC%` | Environment variables |
+| `{Documents}` | Known folder (handles redirection to OneDrive) |
+| `{SavedGames}` | `FOLDERID_SavedGames` |
+| `{LocalLow}` | `FOLDERID_LocalAppDataLow` (common for Unity games) |
+| `{InstallDir}` | `Game.InstallDirectory` on that PC, via `PlayniteApi.ExpandGameVariables(game, path)` |
+
+The "Browse…" button turns an absolute path back into placeholder form automatically. For example, `C:\Users\Zahi\AppData\Roaming\Foo` becomes `%APPDATA%\Foo`. This lets paths work across different Windows user names and install drives.
+
+### 4.3 Local state (`GetPluginUserDataPath()`)
+
+- **Settings:** OAuth client ID and secret, refresh token (encrypted with DPAPI `ProtectedData`, CurrentUser scope), Drive root folder name, number of snapshots to keep, number of local backups to keep, machine name, settle delay.
+- `links.json`: maps the Playnite `Game.Id` to a `SyncId`.
+- `state/<SyncId>.json`: `baseRevision`, `baseHash` (the last state this PC synced to), `sessionOpen`, `pendingUpload`.
+- `backups/<SyncId>/*.zip`: a local safety copy, taken **before every overwrite of local files**. The last 5 are kept.
+
+### 4.4 Sync ID
+
+- **Library game** (`PluginId != Guid.Empty`): `<source-slug>-<GameId>`, e.g. `steam-1245620`. The second PC matches it automatically.
+- **Custom or emulated game:** the configure dialog lists the existing `PlayniteSaveSync/*` entries (searchable), or you type a new name, which is slugified into `custom-<name>`.
+- You can always override the ID.
+
+### 4.5 Sync algorithm (three-way: Local, Base, Remote)
+
+`L` = hash of the local save files, `B` = this PC's last-synced hash and revision, `R` = remote `state.json`.
+
+**Before launch (`OnGameStarting`), for linked games only:**
+
+| Situation | Action |
+|---|---|
+| No remote entry yet | Launch. The first upload happens on exit |
+| `L == R.hash` | Already up to date. Record it as the base and launch |
+| `L == B`, `R != B` (only the cloud changed) | Back up local, then **download and extract** the snapshot. Files inside the roots are made to match it |
+| `L != B`, `R == B` (only local changed, e.g. a failed upload) | Launch. The upload happens on exit |
+| `L != B`, `R != B`, or no base yet and they differ | **Conflict dialog:** *Use cloud (local is backed up)* / *Keep local* / *Cancel launch*. It shows each side's PC name and time |
+| `state.json` has a fresh lock from another PC | Warning: "Being played on OTHER-PC since 20:15". The user can continue or cancel |
+| Drive unreachable or not signed in | Dialog: *Play offline* (sets `pendingUpload`) / *Cancel launch* |
+
+Then the plugin writes `sessionOpen` locally and a lock to `state.json`. The lock is best-effort.
+
+**After exit (`OnGameStopped`):**
+
+1. Wait for the settle delay, then compute `L`. If `L == B`, nothing changed: release the lock and stop.
+2. Read `R`. If `R.revision != B.revision`, someone else uploaded in the meantime, so show the **conflict dialog**: *Upload mine as newest* / *Take cloud (local is backed up)* / *Decide later*.
+3. Zip, upload to `snapshots/`, then update `state.json` (revision + 1, clear the lock), then delete snapshots beyond N.
+4. Update the base and clear `sessionOpen` and `pendingUpload`.
+
+**On Playnite start (`OnApplicationStarted`):** for any game with `sessionOpen` or `pendingUpload`, add a Playnite notification. Clicking it runs the upload.
+
+### 4.6 User interface
+
+- **Game context menu → "Save Sync":** Configure… · Download now · Upload now · Restore snapshot… · Show files · Unlink.
+- **Configure window (WPF):**
+  - Sync ID: auto-filled, or picked from Drive.
+  - Save roots: add a folder with Browse…, which converts the path to placeholders.
+  - Include and exclude globs.
+  - "Preview files" lists the files that would be synced, with their total size.
+- **Settings page:**
+  - Client ID and secret, with **Sign in to Google** and **Sign out** buttons and status.
+  - Root folder name, snapshots to keep, local backups to keep, settle delay, machine name.
+- **Main menu:** "Save Sync status" lists every linked game with its local and cloud revision.
+
+### 4.7 Project structure
+
+```
+playnite-sync/
+  PLAN.md, README.md (includes the Google Cloud setup guide)
+  src/SaveSync/
+    SaveSync.csproj              SDK-style, net462, UseWPF, PlayniteSDK 6.19.0
+    extension.yaml
+    SaveSyncPlugin.cs            GenericPlugin: event hooks and menus only, logic lives elsewhere
+    Settings/                    SaveSyncSettings, SettingsViewModel, SettingsView.xaml
+    Cloud/                       ICloudStore, GoogleDriveStore (REST v3), GoogleAuth (loopback + PKCE + DPAPI), LocalFolderStore
+    Sync/                        SyncEngine (pure decision logic), Snapshot (hash/zip/extract/backup), PathTokens, LocalState, SyncIdFactory
+    UI/                          ConfigureGameWindow, ConflictDialog, StatusWindow
+  tests/SaveSync.Tests/          xUnit, net462: engine decision table, a two-PC simulation on LocalFolderStore, path tokens, snapshots
+  scripts/pack.ps1               dotnet build -c Release, then Toolbox.exe pack, producing a .pext
+```
+
+`LocalFolderStore` uses the same `ICloudStore` interface as the Drive backend, backed by a plain folder. It lets the whole engine, including two simulated PCs, be tested without Google or a second computer.
+
+## 5. Phases
+
+### Phase 0: Spike (about half a day). Settle the unknowns before building
+
+Probe build and test steps: [docs/phase0-spike.md](docs/phase0-spike.md).
+
+- Scaffold the plugin, build it with `dotnet build` (no Visual Studio), and load it through Playnite → Settings → For developers → External extensions.
+- Confirm that a 10-second `ActivateGlobalProgress` inside `OnGameStarting` delays the launch, and that `CancelStartup` aborts it. Log which thread it runs on.
+- Log when `OnGameStopped` fires for a real Steam game.
+- Do the OAuth loopback sign-in and upload a test file with `drive.file`. **List it from the second PC with the same client ID.**
+- **Exit criteria:** all four confirmed, or the plan adjusted.
+
+### Phase 1: Core engine (no UI, no Google)
+- `PathTokens`, `Snapshot` (deterministic SHA-256 over sorted paths and content, zip/extract, safety backup), `SyncEngine` decision table, `LocalState`, `ICloudStore`, `LocalFolderStore`.
+- Unit tests for every row of the table in 4.5, plus a two-machine simulation of: alternating play, offline play, a conflict, and an interrupted upload.
+
+### Phase 2: Google Drive backend
+- `GoogleAuth`: PKCE, an `HttpListener` on a random loopback port, the system browser, a DPAPI-protected refresh token, and automatic refresh.
+- `GoogleDriveStore`: find or create folders by name and parent, list, download (`alt=media`), multipart upload (resumable above 5 MB), update `state.json`, delete old snapshots, and retry with exponential backoff on 429 and 5xx.
+- An opt-in integration test against real Drive.
+
+### Phase 3: Playnite integration
+- Event hooks wired to the engine inside progress dialogs. Conflict, offline and lock dialogs. Game menu, Configure window, settings page, status window. Startup recovery notifications.
+
+### Phase 4: Packaging and two-PC rollout
+- A README with a step-by-step Google Cloud setup and a "games not to enable" note (Steam Cloud). `pack.ps1` produces a `.pext`. Install on both PCs.
+- Manual test matrix:
+  - First upload from PC A; link on PC B and pull.
+  - Alternating sessions.
+  - Offline play, then reconnect.
+  - Play on both PCs without syncing, which should produce a conflict.
+  - Kill Playnite mid-game, which should trigger recovery.
+  - Revoked token, which should prompt a new sign-in.
+  - A game with several save roots.
+  - Different Windows user names on the two PCs.
+
+### Phase 5: Later
+- Path suggestions from the Ludusavi manifest (PCGamingWiki data).
+- A nicer snapshot browser and restore UI.
+- Optionally, a periodic upload while a game is running.
+
+## 6. One-time Google Cloud setup (done by the user; needed before Phase 0's Drive check)
+
+1. Go to console.cloud.google.com and create a project, e.g. "Playnite Save Sync".
+2. Under *APIs & Services*, enable the **Google Drive API**.
+3. Configure the *OAuth consent screen*: user type External, add the scope `.../auth/drive.file`, and add your Google account as a test user.
+4. Under *Credentials*, create an OAuth client ID of type **Desktop app**, and copy the client ID and secret.
+5. **Publish the app** ("In production"), or refresh tokens expire every 7 days. Signing in may show a "Google hasn't verified this app" screen; continue via *Advanced*.
+6. Enter the **same** client ID and secret in the plugin settings on both PCs.
+
+## 7. Defaults chosen (change any of them)
+
+- Sync is opt-in per game. Only configured games sync.
+- When the only change is in the cloud, the download happens without asking. Conflicts always ask.
+- Snapshots kept in Drive: 10. Local safety backups: 5. Settle delay after exit: 3 seconds.
+- If Drive can't be reached at launch, ask *Play offline / Cancel*. Never block silently.

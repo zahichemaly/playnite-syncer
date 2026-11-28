@@ -1,0 +1,47 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net462</TargetFramework>
+    <AssemblyName>SaveSync</AssemblyName>
+    <RootNamespace>SaveSync</RootNamespace>
+    <UseWPF>true</UseWPF>
+    <LangVersion>latest</LangVersion>
+    <Version>0.0.1</Version>
+    <!-- No Visual Studio on the build machine: compile against the reference-assembly package. -->
+    <AutomaticallyUseReferenceAssemblyPackages>true</AutomaticallyUseReferenceAssemblyPackages>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="PlayniteSDK" Version="6.19.0" />
+    <!-- Same version Playnite 10.65 ships. Playnite can't load two versions of one assembly,
+         so compile against it but don't copy it: Playnite provides it at runtime.
+         NU1903 (GHSA-5crp-9r3c-p9vr, deeply nested JSON) is muted because the runtime copy is
+         Playnite's and can't be upgraded by a plugin; we only parse responses from Google's APIs. -->
+    <PackageReference Include="Newtonsoft.Json" Version="10.0.3" ExcludeAssets="runtime" NoWarn="NU1903" />
+    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Reference Include="System.Net.Http" />
+    <Reference Include="System.Security" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="extension.yaml">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
+    <None Include="icon.png">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
+    <!-- The app's Google OAuth client (Desktop app), downloaded from the Cloud console into the repo root.
+         Git-ignored; shipped next to SaveSync.dll so users only have to sign in. -->
+    <None Include="..\..\google-client.json" Condition="Exists('..\..\google-client.json')" Link="google-client.json">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
+  </ItemGroup>
+
+  <Target Name="WarnMissingGoogleClient" BeforeTargets="Build" Condition="!Exists('..\..\google-client.json')">
+    <Warning Text="google-client.json is missing from the repo root. The plugin will build, but Google sign-in won't work until you add it." />
+  </Target>
+
+</Project>
