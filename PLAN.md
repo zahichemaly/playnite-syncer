@@ -146,7 +146,7 @@ Then the plugin writes `sessionOpen` locally and this PC's session marker. The m
 ### 4.7 Project structure
 
 ```
-playnite-sync/
+playnite-syncer/
   PLAN.md, README.md (includes the Google Cloud setup guide)
   src/SaveSync/                  the Playnite plugin (references Playnite.SDK, SaveSync.Core, SaveSync.GoogleDrive)
     SaveSync.csproj              SDK-style, net462, UseWPF, PlayniteSDK 6.19.0

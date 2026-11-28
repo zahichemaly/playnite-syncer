@@ -68,7 +68,7 @@ You need Windows and the [.NET SDK](https://dotnet.microsoft.com/download) 9.0.2
 
 1. Clone the repository:
    ```powershell
-   git clone https://github.com/zahichemaly/playnite-sync.git
+   git clone https://github.com/zahichemaly/playnite-syncer.git
    ```
 2. Create a Google OAuth client of type **Desktop app** ([steps in PLAN.md §6](PLAN.md#6-one-time-google-cloud-setup-done-by-the-user-needed-before-phase-0s-drive-check)). Download its JSON and save it as `google-client.json` in the repository root. It's git-ignored.
 3. Build:

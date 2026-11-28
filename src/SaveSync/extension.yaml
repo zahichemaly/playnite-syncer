@@ -1,6 +1,6 @@
 ﻿Id: SaveSync_809b45c2-c7c2-4b23-8b7f-12302106fcda
 Name: Syncer
-Author: playnite-sync
+Author: playnite-syncer
 Version: 0.1.0
 Module: SaveSync.dll
 Type: GenericPlugin
