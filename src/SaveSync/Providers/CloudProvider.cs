@@ -1,0 +1,129 @@
+using Playnite.SDK;
+using SaveSync.Common;
+using SaveSync.Core.Cloud;
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+
+namespace SaveSync.Providers
+{
+    /// <summary>
+    /// A cloud service Syncer can keep saves in: its sign-in, its store, and the words its messages use for it.
+    /// The sync engine only sees <see cref="Store"/>; the rest is for Syncer's dialogs and settings.
+    /// </summary>
+    internal abstract class CloudProvider
+    {
+        /// <summary>Saved in the settings to say which provider this PC uses. Never change it once released.</summary>
+        public abstract string Id { get; }
+
+        /// <summary>Where the saves are, as messages say it: "in Google Drive", "from Google Drive".</summary>
+        public abstract string Name { get; }
+
+        /// <summary>What you sign in to and connect to, as messages say it: "signed in to Google", "couldn't reach Google".</summary>
+        public abstract string ServiceName { get; }
+
+        /// <summary>
+        /// What signing in involves, following "Sign in now?": "Your browser opens for it". No full stop, so messages
+        /// can go on with ", and the game starts afterwards".
+        /// </summary>
+        public abstract string SignInHow { get; }
+
+        /// <summary>Why a sign-in can be missing; shown in the sign-in dialogs.</summary>
+        public abstract string SignInReasons { get; }
+
+        /// <summary>A line under the account in the settings, such as a setup problem; null for none.</summary>
+        public virtual string SetupStatus => null;
+
+        /// <summary>
+        /// Where this PC's sync state for this provider is kept, relative to Syncer's data folder. Each provider has
+        /// its own: a revision in one cloud means nothing in another.
+        /// </summary>
+        public virtual string LocalStateFolder => Path.Combine("providers", Id, "state");
+
+        /// <summary>True if this PC has a saved sign-in. It may still have expired or been removed.</summary>
+        public abstract bool HasStoredSignIn { get; }
+
+        /// <summary>The store the sync engine uses, for the cloud folder named in the settings.</summary>
+        public abstract ICloudStore Store { get; }
+
+        /// <summary>
+        /// Signs in, showing whatever that takes (a progress dialog, a window). Call it on the UI thread.
+        /// The value is the account, as <see cref="GetAccountAsync"/> describes it.
+        /// </summary>
+        public abstract ProgressOutcome<string> SignIn(IPlayniteAPI api);
+
+        /// <summary>The signed-in account as the settings show it, for example "Name &lt;email&gt;".</summary>
+        public abstract Task<string> GetAccountAsync(CancellationToken cancel);
+
+        public abstract Task SignOutAsync(CancellationToken cancel);
+
+        /// <summary>True if the error, anywhere in its chain, means "sign in again".</summary>
+        public bool IsSignInProblem(Exception error)
+        {
+            for (var current = error; current != null; current = current.InnerException)
+            {
+                if (IsSignInRequired(current))
+                {
+                    return true;
+                }
+
+                if (current is AggregateException aggregate && aggregate.InnerExceptions.Any(IsSignInProblem))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        /// <summary>The most useful message for an error from this provider's store or sign-in.</summary>
+        public virtual string Describe(Exception error) => Ui.Describe(error, ServiceName);
+
+        /// <summary>True if this exception itself (not the ones inside it) means "sign in again".</summary>
+        protected abstract bool IsSignInRequired(Exception error);
+    }
+
+    /// <summary>The providers this build supports. The settings pick one by its <see cref="CloudProvider.Id"/>.</summary>
+    internal sealed class CloudProviders
+    {
+        private static readonly ILogger logger = LogManager.GetLogger();
+
+        private readonly IReadOnlyList<CloudProvider> all;
+        private string reportedUnknownId;
+
+        /// <summary>The first provider is the default.</summary>
+        public CloudProviders(params CloudProvider[] providers)
+        {
+            if (providers.Length == 0)
+            {
+                throw new ArgumentException("At least one provider is needed.", nameof(providers));
+            }
+
+            all = providers;
+        }
+
+        public IReadOnlyList<CloudProvider> All => all;
+
+        /// <summary>The provider with this ID, or the default one if the ID is empty or unknown.</summary>
+        public CloudProvider Get(string id)
+        {
+            var found = all.FirstOrDefault(p => p.Id == id);
+            if (found != null)
+            {
+                return found;
+            }
+
+            if (!string.IsNullOrEmpty(id) && id != reportedUnknownId)
+            {
+                // A setting from a newer version, say. Log it once rather than on every call.
+                reportedUnknownId = id;
+                logger.Warn($"The settings name an unknown cloud provider '{id}'; using {all[0].Name}.");
+            }
+
+            return all[0];
+        }
+    }
+}

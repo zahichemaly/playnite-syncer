@@ -2,7 +2,7 @@
 
 A [Playnite](https://playnite.link) add-on that keeps your game saves in sync across your PCs through your own Google Drive.
 
-> **Status: version 0.1.4, the first public release.** Syncing on game start and exit works and has been tested on two PCs, including conflicts, offline play and Playnite closing mid-game. See the [roadmap](#roadmap).
+> **Status: version 0.1.5.** Syncing on game start and exit works and has been tested on two PCs, including conflicts, offline play and Playnite closing mid-game. See the [roadmap](#roadmap).
 
 <p align="center">
   <img src="src/SaveSync/icon.png" alt="Syncer icon: an arcade joystick" width="128" height="128">

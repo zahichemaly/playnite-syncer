@@ -1,7 +1,7 @@
 <Project>
   <!-- One version for every project. Keep it equal to Version in src/SaveSync/extension.yaml (scripts/pack.ps1 checks). -->
   <PropertyGroup>
-    <Version>0.1.4</Version>
+    <Version>0.1.5</Version>
   </PropertyGroup>
 
   <!-- Release builds are what gets packaged. Build them reproducibly: source paths in the DLLs and PDBs (including

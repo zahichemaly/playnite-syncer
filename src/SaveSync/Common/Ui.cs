@@ -1,6 +1,5 @@
 using Playnite.SDK;
 using SaveSync.Core;
-using SaveSync.GoogleDrive;
 using System;
 using System.Globalization;
 using System.Linq;
@@ -67,31 +66,11 @@ namespace SaveSync.Common
             return api.MainView.UIDispatcher.Invoke(() => Ask(api, message, icon, options));
         }
 
-        /// <summary>Why a sign-in can be missing; shown in the sign-in dialogs.</summary>
-        public const string SignInReasons =
-            "This happens after signing out, removing Syncer's access in your Google account, or not using Syncer for 6 months.";
-
-        /// <summary>True if the error, anywhere in its chain, means "sign in to Google again".</summary>
-        public static bool IsSignInProblem(Exception error)
-        {
-            for (var current = error; current != null; current = current.InnerException)
-            {
-                if (current is GoogleSignInRequiredException)
-                {
-                    return true;
-                }
-
-                if (current is AggregateException aggregate && aggregate.InnerExceptions.Any(IsSignInProblem))
-                {
-                    return true;
-                }
-            }
-
-            return false;
-        }
-
-        /// <summary>The most useful message from an exception chain.</summary>
-        public static string Describe(Exception error)
+        /// <summary>
+        /// The most useful message from an exception chain. <paramref name="service"/> names what a connection
+        /// failure couldn't reach ("Google"); for cloud errors, use the provider's Describe, which passes it.
+        /// </summary>
+        public static string Describe(Exception error, string service = null)
         {
             while ((error is AggregateException || error is CloudUnavailableException || error is TargetInvocationException) && error.InnerException != null)
             {
@@ -100,7 +79,8 @@ namespace SaveSync.Common
 
             if (error is HttpRequestException)
             {
-                return "Couldn't reach Google: " + (error.InnerException?.Message ?? error.Message);
+                var reason = error.InnerException?.Message ?? error.Message;
+                return service == null ? "Couldn't connect: " + reason : $"Couldn't reach {service}: {reason}";
             }
 
             return error?.Message ?? "Unknown error.";

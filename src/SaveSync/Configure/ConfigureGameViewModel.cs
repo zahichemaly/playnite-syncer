@@ -5,6 +5,7 @@ using SaveSync.Core;
 using SaveSync.Core.Model;
 using SaveSync.Core.Paths;
 using SaveSync.Core.Snapshots;
+using SaveSync.Providers;
 using SaveSync.Services;
 using System;
 using System.Collections.Generic;
@@ -40,6 +41,7 @@ namespace SaveSync.Configure
 
         private readonly IPlayniteAPI api;
         private readonly SyncCoordinator coordinator;
+        private readonly CloudProvider provider;
         private readonly Game game;
         private readonly PathContext context;
         private readonly bool isNew;
@@ -51,6 +53,7 @@ namespace SaveSync.Configure
         {
             this.api = api;
             this.coordinator = coordinator;
+            provider = coordinator.Provider;
             this.game = game;
             context = coordinator.PathContextFor(game);
 
@@ -67,7 +70,7 @@ namespace SaveSync.Configure
                 status = "Add the folder where this game keeps its saves. Its saves are uploaded the next time you quit the game.";
             }
 
-            PickFromDriveCommand = new DelegateCommand(PickFromDrive);
+            PickFromCloudCommand = new DelegateCommand(PickFromCloud);
             AddFolderCommand = new DelegateCommand(AddFolder);
             RemoveFolderCommand = new DelegateCommand(row => Roots.Remove(row as SaveRootRow));
             PreviewCommand = new DelegateCommand(PreviewFiles);
@@ -85,7 +88,9 @@ namespace SaveSync.Configure
 
         public ObservableCollection<SaveRootRow> Roots { get; } = new ObservableCollection<SaveRootRow>();
 
-        public ICommand PickFromDriveCommand { get; }
+        public string PickFromCloudText => $"Pick from {provider.Name}…";
+
+        public ICommand PickFromCloudCommand { get; }
 
         public ICommand AddFolderCommand { get; }
 
@@ -102,19 +107,19 @@ namespace SaveSync.Configure
         public bool Saved { get; private set; }
 
         /// <summary>For a game not set up on this PC yet: if another PC already saved its setup under the default ID, load it.</summary>
-        public void LoadFromDriveIfAvailable()
+        public void LoadFromCloudIfAvailable()
         {
             if (isNew && Roots.Count == 0)
             {
-                LoadFromDrive(SyncId, quietIfMissing: true);
+                LoadFromCloud(SyncId, quietIfMissing: true);
             }
         }
 
-        private void PickFromDrive()
+        private void PickFromCloud()
         {
-            var outcome = coordinator.RunSignedIn("Syncer: listing the games in Google Drive…", true,
-                "Syncer isn't signed in to Google, so it can't list the games in Google Drive.",
-                cancel => coordinator.Google.Store.ListGameIdsAsync(cancel));
+            var outcome = coordinator.RunSignedIn($"Syncer: listing the games in {provider.Name}…", true,
+                coordinator.NotSignedIn($"it can't list the games in {provider.Name}."),
+                cancel => provider.Store.ListGameIdsAsync(cancel));
             if (outcome.Canceled)
             {
                 return;
@@ -122,13 +127,13 @@ namespace SaveSync.Configure
 
             if (outcome.Error != null)
             {
-                Status = "Couldn't list the games in Google Drive: " + Ui.Describe(outcome.Error);
+                Status = $"Couldn't list the games in {provider.Name}: " + provider.Describe(outcome.Error);
                 return;
             }
 
             if (outcome.Value.Count == 0)
             {
-                Status = "Google Drive has no synced games yet. Set this game up here first; other PCs can then pick it.";
+                Status = $"{provider.Name} has no synced games yet. Set this game up here first; other PCs can then pick it.";
                 return;
             }
 
@@ -137,26 +142,26 @@ namespace SaveSync.Configure
                 items,
                 search => items.Where(i => string.IsNullOrWhiteSpace(search) || i.Name.IndexOf(search.Trim(), StringComparison.OrdinalIgnoreCase) >= 0).ToList(),
                 null,
-                "Pick the game as it's called in Google Drive");
+                $"Pick the game as it's called in {provider.Name}");
             if (chosen != null)
             {
-                LoadFromDrive(chosen.Name, quietIfMissing: false);
+                LoadFromCloud(chosen.Name, quietIfMissing: false);
             }
         }
 
-        private void LoadFromDrive(string id, bool quietIfMissing)
+        private void LoadFromCloud(string id, bool quietIfMissing)
         {
             if (!SyncIds.IsValid(id))
             {
                 return;
             }
 
-            // Opening the window checks Drive quietly; don't ask to sign in before the user has done anything.
-            Func<CancellationToken, Task<GameSyncConfig>> work = cancel => coordinator.Google.Store.GetConfigAsync(id, cancel);
-            const string text = "Syncer: looking for this game in Google Drive…";
+            // Opening the window checks the cloud quietly; don't ask to sign in before the user has done anything.
+            Func<CancellationToken, Task<GameSyncConfig>> work = cancel => provider.Store.GetConfigAsync(id, cancel);
+            var text = $"Syncer: looking for this game in {provider.Name}…";
             var outcome = quietIfMissing
                 ? Ui.Run(api, text, true, work)
-                : coordinator.RunSignedIn(text, true, "Syncer isn't signed in to Google, so it can't read this game's setup from Google Drive.", work);
+                : coordinator.RunSignedIn(text, true, coordinator.NotSignedIn($"it can't read this game's setup from {provider.Name}."), work);
             if (outcome.Canceled)
             {
                 return;
@@ -164,9 +169,9 @@ namespace SaveSync.Configure
 
             if (outcome.Error != null)
             {
-                Status = quietIfMissing && Ui.IsSignInProblem(outcome.Error)
-                    ? "Syncer isn't signed in to Google. Saving asks you to sign in."
-                    : "Couldn't check Google Drive: " + Ui.Describe(outcome.Error);
+                Status = quietIfMissing && provider.IsSignInProblem(outcome.Error)
+                    ? $"Syncer isn't signed in to {provider.ServiceName}. Saving asks you to sign in."
+                    : $"Couldn't check {provider.Name}: " + provider.Describe(outcome.Error);
                 return;
             }
 
@@ -174,7 +179,7 @@ namespace SaveSync.Configure
             {
                 if (!quietIfMissing)
                 {
-                    Status = $"Google Drive has no setup for '{id}' yet.";
+                    Status = $"{provider.Name} has no setup for '{id}' yet.";
                 }
 
                 return;
@@ -182,7 +187,7 @@ namespace SaveSync.Configure
 
             SyncId = id;
             Load(outcome.Value);
-            Status = "Loaded the setup another PC saved to Google Drive" +
+            Status = $"Loaded the setup another PC saved to {provider.Name}" +
                      (string.IsNullOrEmpty(outcome.Value.DisplayName) ? "" : $" (for {outcome.Value.DisplayName})") +
                      ". Check that the save folders are right on this PC, then save.";
         }
@@ -256,10 +261,10 @@ namespace SaveSync.Configure
                 return;
             }
 
-            var outcome = coordinator.RunSignedIn("Syncer: saving the setup to Google Drive…", true,
-                "Syncer isn't signed in to Google, so it can't save this game's setup to Google Drive.", async cancel =>
+            var outcome = coordinator.RunSignedIn($"Syncer: saving the setup to {provider.Name}…", true,
+                coordinator.NotSignedIn($"it can't save this game's setup to {provider.Name}."), async cancel =>
             {
-                await coordinator.Google.Store.PutConfigAsync(config, cancel).ConfigureAwait(false);
+                await provider.Store.PutConfigAsync(config, cancel).ConfigureAwait(false);
                 return true;
             });
             if (outcome.Canceled)
@@ -269,7 +274,7 @@ namespace SaveSync.Configure
 
             if (outcome.Error != null)
             {
-                Status = "Couldn't save the setup to Google Drive: " + Ui.Describe(outcome.Error);
+                Status = $"Couldn't save the setup to {provider.Name}: " + provider.Describe(outcome.Error);
                 return;
             }
 

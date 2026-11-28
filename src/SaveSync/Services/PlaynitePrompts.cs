@@ -2,6 +2,7 @@ using Playnite.SDK;
 using SaveSync.Common;
 using SaveSync.Core.Model;
 using SaveSync.Core.Sync;
+using SaveSync.Providers;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -14,10 +15,12 @@ namespace SaveSync.Services
     internal sealed class PlaynitePrompts : ISyncPrompts
     {
         private readonly IPlayniteAPI api;
+        private readonly CloudProvider provider;
 
-        public PlaynitePrompts(IPlayniteAPI api)
+        public PlaynitePrompts(IPlayniteAPI api, CloudProvider provider)
         {
             this.api = api;
+            this.provider = provider;
         }
 
         /// <summary>
@@ -28,12 +31,12 @@ namespace SaveSync.Services
 
         public Task<bool> ConfirmPlayOfflineAsync(SyncTarget target, Exception error)
         {
-            if (Ui.IsSignInProblem(error))
+            if (provider.IsSignInProblem(error))
             {
                 var signInChoice = Ui.AskFromBackground(
                     api,
-                    $"Syncer isn't signed in to Google, so it can't get the latest saves for {target.GameName}.\n\n" +
-                    Ui.SignInReasons + "\n\nSign in now? Your browser opens for it, and the game starts afterwards.",
+                    $"Syncer isn't signed in to {provider.ServiceName}, so it can't get the latest saves for {target.GameName}.\n\n" +
+                    provider.SignInReasons + $"\n\nSign in now? {provider.SignInHow}, and the game starts afterwards.",
                     MessageBoxImage.Warning,
                     "Sign in now",
                     "Play without syncing",
@@ -44,8 +47,8 @@ namespace SaveSync.Services
 
             var choice = Ui.AskFromBackground(
                 api,
-                $"Syncer couldn't check Google Drive for {target.GameName}:\n{Ui.Describe(error)}\n\n" +
-                "Play without syncing? Your saves are uploaded when you quit if Google Drive can be reached by then, " +
+                $"Syncer couldn't check {provider.Name} for {target.GameName}:\n{provider.Describe(error)}\n\n" +
+                $"Play without syncing? Your saves are uploaded when you quit if {provider.Name} can be reached by then, " +
                 "or later from the game's Syncer menu.",
                 MessageBoxImage.Warning,
                 "Play without syncing",
@@ -69,14 +72,14 @@ namespace SaveSync.Services
         public Task<LaunchConflictChoice> ResolveLaunchConflictAsync(SyncConflict conflict)
         {
             var intro = conflict.Reason == ConflictReason.NeverSynced
-                ? $"This PC has its own saves for {conflict.Target.GameName}, and they're different from the ones in Google Drive."
-                : $"The saves for {conflict.Target.GameName} changed both on this PC and in Google Drive since this PC last synced.";
+                ? $"This PC has its own saves for {conflict.Target.GameName}, and they're different from the ones in {provider.Name}."
+                : $"The saves for {conflict.Target.GameName} changed both on this PC and in {provider.Name} since this PC last synced.";
 
             var choice = Ui.AskFromBackground(
                 api,
                 intro + "\n\n" + Details(conflict) + "\n\nWhichever saves get replaced are backed up first.",
                 MessageBoxImage.Warning,
-                "Use the Google Drive saves",
+                $"Use the {provider.Name} saves",
                 "Keep this PC's saves",
                 "Cancel launch");
 
@@ -91,11 +94,11 @@ namespace SaveSync.Services
             switch (conflict.Reason)
             {
                 case ConflictReason.LocalSavesEmpty:
-                    intro = $"The save folder for {conflict.Target.GameName} is empty now, but Google Drive has saves. " +
+                    intro = $"The save folder for {conflict.Target.GameName} is empty now, but {provider.Name} has saves. " +
                             "That usually means the save folder setting is wrong, so nothing was uploaded.";
                     break;
                 case ConflictReason.NeverSynced:
-                    intro = $"This PC's saves for {conflict.Target.GameName} are different from the ones in Google Drive, " +
+                    intro = $"This PC's saves for {conflict.Target.GameName} are different from the ones in {provider.Name}, " +
                             "and this PC hasn't synced this game before.";
                     break;
                 default:
@@ -105,10 +108,10 @@ namespace SaveSync.Services
 
             var choice = Ui.AskFromBackground(
                 api,
-                intro + "\n\n" + Details(conflict) + "\n\nWhichever saves get replaced are kept: in Google Drive's history or in this PC's backups.",
+                intro + "\n\n" + Details(conflict) + $"\n\nWhichever saves get replaced are kept: in {provider.Name}'s history or in this PC's backups.",
                 MessageBoxImage.Warning,
                 "Upload this PC's saves",
-                "Use the Google Drive saves",
+                $"Use the {provider.Name} saves",
                 "Decide later");
 
             return Task.FromResult(choice == 0 ? ExitConflictChoice.UploadMine
@@ -116,10 +119,10 @@ namespace SaveSync.Services
                 : ExitConflictChoice.DecideLater);
         }
 
-        private static string Details(SyncConflict conflict)
+        private string Details(SyncConflict conflict)
         {
             var remote = conflict.Remote;
-            var cloud = $"Google Drive: uploaded by {remote.Machine} {Ui.When(remote.UploadedUtc)}, {remote.FileCount} file(s), {Ui.Size(remote.TotalBytes)}.";
+            var cloud = $"{provider.Name}: uploaded by {remote.Machine} {Ui.When(remote.UploadedUtc)}, {remote.FileCount} file(s), {Ui.Size(remote.TotalBytes)}.";
             var local = $"This PC: {conflict.Local.Files.Count} file(s), {Ui.Size(conflict.Local.TotalBytes)}" +
                         (conflict.Base.LastSyncUtc.HasValue ? $", last synced {Ui.When(conflict.Base.LastSyncUtc.Value)}." : ", never synced.");
             return cloud + "\n" + local;

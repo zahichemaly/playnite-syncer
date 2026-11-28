@@ -23,7 +23,7 @@
             <TextBlock Text="Sync ID" FontWeight="Bold"/>
             <TextBlock Text="Links this game across your PCs. Use the same ID on every PC." Opacity="0.7" TextWrapping="Wrap" Margin="0,2,0,4"/>
             <DockPanel Margin="0,0,0,16">
-                <Button DockPanel.Dock="Right" Content="Pick from Google Drive…" Command="{Binding PickFromDriveCommand}" Padding="10,2" Margin="8,0,0,0"/>
+                <Button DockPanel.Dock="Right" Content="{Binding PickFromCloudText, Mode=OneTime}" Command="{Binding PickFromCloudCommand}" Padding="10,2" Margin="8,0,0,0"/>
                 <TextBox Text="{Binding SyncId, UpdateSourceTrigger=PropertyChanged}"/>
             </DockPanel>
 

@@ -7,17 +7,17 @@
              d:DesignHeight="520" d:DesignWidth="600">
     <ScrollViewer VerticalScrollBarVisibility="Auto">
         <StackPanel Margin="20">
-            <TextBlock Text="Google account" FontWeight="Bold" Margin="0,0,0,8"/>
+            <TextBlock Text="{Binding AccountHeading, Mode=OneWay}" FontWeight="Bold" Margin="0,0,0,8"/>
             <TextBlock Text="{Binding AccountStatus}" TextWrapping="Wrap" Margin="0,0,0,8"/>
             <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
-                <Button Content="Sign in to Google…" Command="{Binding SignInCommand}" Padding="10,3" Margin="0,0,10,0"/>
+                <Button Content="{Binding SignInText, Mode=OneWay}" Command="{Binding SignInCommand}" Padding="10,3" Margin="0,0,10,0"/>
                 <Button Content="Sign out" Command="{Binding SignOutCommand}" Padding="10,3"/>
             </StackPanel>
-            <TextBlock Text="{Binding GoogleClientStatus, Mode=OneWay}" TextWrapping="Wrap" Opacity="0.7" Margin="0,0,0,20"/>
+            <TextBlock Text="{Binding ProviderStatus, Mode=OneWay}" TextWrapping="Wrap" Opacity="0.7" Margin="0,0,0,20"/>
 
-            <TextBlock Text="Google Drive folder" FontWeight="Bold" Margin="0,0,0,6"/>
+            <TextBlock Text="{Binding FolderHeading, Mode=OneWay}" FontWeight="Bold" Margin="0,0,0,6"/>
             <TextBox Text="{Binding Settings.DriveRootFolderName, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,0,4"/>
-            <TextBlock Text="Saves are stored in this folder in your Drive. Use the same name on every PC." TextWrapping="Wrap" Opacity="0.7" Margin="0,0,0,20"/>
+            <TextBlock Text="{Binding FolderHint, Mode=OneWay}" TextWrapping="Wrap" Opacity="0.7" Margin="0,0,0,20"/>
 
             <TextBlock Text="This PC's name" FontWeight="Bold" Margin="0,0,0,6"/>
             <TextBox Text="{Binding Settings.MachineName, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,0,4"/>
@@ -34,7 +34,7 @@
                     <RowDefinition/>
                     <RowDefinition/>
                 </Grid.RowDefinitions>
-                <TextBlock Grid.Row="0" Text="Versions to keep per game in Google Drive" VerticalAlignment="Center" Margin="0,0,10,6"/>
+                <TextBlock Grid.Row="0" Text="{Binding SnapshotsLabel, Mode=OneWay}" VerticalAlignment="Center" Margin="0,0,10,6"/>
                 <TextBox Grid.Row="0" Grid.Column="1" Text="{Binding Settings.SnapshotsToKeep, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,0,6"/>
                 <TextBlock Grid.Row="1" Text="Local backups to keep per game (taken before saves are replaced)" VerticalAlignment="Center" TextWrapping="Wrap" Margin="0,0,10,6"/>
                 <TextBox Grid.Row="1" Grid.Column="1" Text="{Binding Settings.BackupsToKeep, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,0,6"/>

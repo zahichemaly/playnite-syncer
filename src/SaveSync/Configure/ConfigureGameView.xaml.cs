@@ -39,7 +39,7 @@ namespace SaveSync.Configure
 
             // Once the window is up, check whether another PC already set this game up.
             window.Loaded += (sender, args) =>
-                window.Dispatcher.BeginInvoke(new Action(viewModel.LoadFromDriveIfAvailable), DispatcherPriority.ApplicationIdle);
+                window.Dispatcher.BeginInvoke(new Action(viewModel.LoadFromCloudIfAvailable), DispatcherPriority.ApplicationIdle);
 
             window.ShowDialog();
             return viewModel.Saved;
