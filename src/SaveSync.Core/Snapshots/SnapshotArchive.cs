@@ -169,10 +169,10 @@ namespace SaveSync.Core.Snapshots
                         }
                     }
 
-                    // 3. Copy the snapshot's files into place.
+                    // 3. Copy the snapshot's files into place. No cancellation from step 2 on: stopping halfway
+                    //    would leave a mix of old and new save files.
                     foreach (var file in manifest.Files)
                     {
-                        cancel.ThrowIfCancellationRequested();
                         var target = Path.Combine(roots[file.Root].Directory, file.Path.Replace('/', '\\'));
                         Directory.CreateDirectory(Path.GetDirectoryName(target));
                         if (File.Exists(target))

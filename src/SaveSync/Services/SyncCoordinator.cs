@@ -1,0 +1,441 @@
+using Playnite.SDK;
+using Playnite.SDK.Events;
+using Playnite.SDK.Models;
+using SaveSync.Common;
+using SaveSync.Configure;
+using SaveSync.Core;
+using SaveSync.Core.Model;
+using SaveSync.Core.Paths;
+using SaveSync.Core.Snapshots;
+using SaveSync.Core.Sync;
+using SaveSync.Settings;
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.Linq;
+using System.Text.RegularExpressions;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Windows;
+
+namespace SaveSync.Services
+{
+    /// <summary>Connects Playnite's game events and menus to the sync engine.</summary>
+    internal sealed class SyncCoordinator
+    {
+        private const string NotificationPrefix = "SaveSync-";
+
+        private static readonly ILogger logger = LogManager.GetLogger();
+        private static readonly Regex UnsafeMachineChars = new Regex("[^A-Za-z0-9._-]", RegexOptions.CultureInvariant);
+
+        private readonly IPlayniteAPI api;
+        private readonly Func<SaveSyncSettings> settings;
+        private readonly string dataDirectory;
+
+        // Sync IDs that have saves in Google Drive, fetched at startup, so launching an unlinked game can offer to
+        // link it without asking Drive every time.
+        private volatile HashSet<string> cloudGameIds;
+
+        public SyncCoordinator(IPlayniteAPI api, GoogleSession google, Func<SaveSyncSettings> settings, string dataDirectory)
+        {
+            this.api = api;
+            Google = google;
+            this.settings = settings;
+            this.dataDirectory = dataDirectory;
+            Links = new LinkStore(Path.Combine(dataDirectory, "links.json"));
+            LocalStates = new LocalStateStore(Path.Combine(dataDirectory, "state"));
+        }
+
+        public GoogleSession Google { get; }
+
+        public LinkStore Links { get; }
+
+        public LocalStateStore LocalStates { get; }
+
+        public string MachineName
+        {
+            get
+            {
+                var name = settings().MachineName;
+                name = string.IsNullOrWhiteSpace(name) ? Environment.MachineName : name.Trim();
+                return UnsafeMachineChars.Replace(name, "-").Trim('-', '.', '_');
+            }
+        }
+
+        public static string GameKey(Game game) => game.Id.ToString();
+
+        /// <summary>Library games get an ID that's the same on every PC (e.g. steam-1245620); games added by hand get one from their name.</summary>
+        public static string DefaultSyncId(Game game)
+        {
+            return game.PluginId != Guid.Empty && !string.IsNullOrWhiteSpace(game.GameId)
+                ? SyncIds.ForLibraryGame(game.Source?.Name, game.GameId)
+                : SyncIds.ForCustomGame(game.Name);
+        }
+
+        public PathContext PathContextFor(Game game)
+        {
+            string installDirectory = null;
+            if (!string.IsNullOrWhiteSpace(game.InstallDirectory))
+            {
+                installDirectory = api.ExpandGameVariables(game, game.InstallDirectory);
+            }
+
+            return PathContext.ForCurrentUser(installDirectory);
+        }
+
+        public GameLink ActiveLink(Game game)
+        {
+            var link = Links.Get(GameKey(game));
+            return link != null && link.IsActive ? link : null;
+        }
+
+        // ---- Game events -------------------------------------------------------------------------------------------
+
+        public void BeforeLaunch(OnGameStartingEventArgs args)
+        {
+            var game = args.Game;
+            var link = Links.Get(GameKey(game)) ?? OfferToLinkCloudGame(game);
+            if (link == null || !link.IsActive)
+            {
+                return;
+            }
+
+            if (!TryGetTarget(game, link, out var target, out var problem))
+            {
+                if (!StartAnyway(problem))
+                {
+                    args.CancelStartup = true;
+                }
+
+                return;
+            }
+
+            var outcome = Ui.Run(api, $"Save Sync: getting the latest saves for {game.Name}…", true,
+                cancel => CreateEngine().BeforeLaunchAsync(target, new PlaynitePrompts(api), cancel));
+
+            if (outcome.Canceled)
+            {
+                logger.Info($"{game.Name}: launch sync cancelled by the user; not starting the game.");
+                args.CancelStartup = true;
+                return;
+            }
+
+            if (outcome.Error != null)
+            {
+                logger.Error(outcome.Error, $"{game.Name}: launch sync failed.");
+                if (!StartAnyway("Save Sync couldn't sync the saves:\n" + Ui.Describe(outcome.Error)))
+                {
+                    args.CancelStartup = true;
+                }
+
+                return;
+            }
+
+            logger.Info($"{game.Name}: before launch → {outcome.Value.Outcome}.");
+            if (!outcome.Value.ProceedWithLaunch)
+            {
+                args.CancelStartup = true;
+            }
+        }
+
+        public void AfterExit(Game game)
+        {
+            var link = ActiveLink(game);
+            if (link != null)
+            {
+                Upload(game, link, TimeSpan.FromSeconds(Math.Max(0, settings().SettleDelaySeconds)), interactive: false);
+            }
+        }
+
+        /// <summary>Startup: flag uploads that never finished, and learn which games already have saves in Drive.</summary>
+        public void OnApplicationStarted()
+        {
+            foreach (var link in Links.All().Where(l => l.IsActive))
+            {
+                var state = LocalStates.Load(link.SyncId);
+                if ((state.SessionOpen || state.PendingUpload) && Guid.TryParse(link.GameKey, out var id))
+                {
+                    var game = api.Database.Games.Get(id);
+                    if (game != null)
+                    {
+                        NotifyPending(game, state.SessionOpen ? "Playnite closed before they were uploaded." : "An earlier upload didn't finish.");
+                    }
+                }
+            }
+
+            if (Google.HasStoredSignIn)
+            {
+                Task.Run(RefreshCloudGameIdsAsync);
+            }
+        }
+
+        public async Task RefreshCloudGameIdsAsync()
+        {
+            try
+            {
+                var ids = await Google.Store.ListGameIdsAsync(CancellationToken.None).ConfigureAwait(false);
+                cloudGameIds = new HashSet<string>(ids, StringComparer.Ordinal);
+            }
+            catch (Exception e)
+            {
+                logger.Warn(e, "Couldn't list the games in Google Drive.");
+            }
+        }
+
+        public void RememberCloudGame(string syncId)
+        {
+            var ids = cloudGameIds == null ? new HashSet<string>(StringComparer.Ordinal) : new HashSet<string>(cloudGameIds, StringComparer.Ordinal);
+            ids.Add(syncId);
+            cloudGameIds = ids;
+        }
+
+        // ---- Game menu ---------------------------------------------------------------------------------------------
+
+        public void Configure(Game game)
+        {
+            if (ConfigureGameWindow.Show(api, this, game))
+            {
+                ClearNotification(game);
+            }
+        }
+
+        public void UploadNow(Game game)
+        {
+            var link = ActiveLink(game);
+            if (link != null)
+            {
+                Upload(game, link, TimeSpan.Zero, interactive: true);
+            }
+        }
+
+        public void DownloadNow(Game game)
+        {
+            var link = ActiveLink(game);
+            if (link == null)
+            {
+                return;
+            }
+
+            if (Ui.Ask(api, $"Replace this PC's saves for {game.Name} with the latest ones from Google Drive?\n\nThe current saves are backed up first.",
+                    MessageBoxImage.Question, "Replace them", "Cancel") != 0)
+            {
+                return;
+            }
+
+            if (!TryGetTarget(game, link, out var target, out var problem))
+            {
+                api.Dialogs.ShowErrorMessage(problem, Ui.Caption);
+                return;
+            }
+
+            // Not cancelable: stopping halfway through replacing save files is worse than waiting.
+            var outcome = Ui.Run(api, $"Save Sync: downloading the saves for {game.Name}…", false,
+                cancel => CreateEngine().DownloadLatestAsync(target, cancel));
+            if (outcome.Error != null)
+            {
+                logger.Error(outcome.Error, $"{game.Name}: download failed.");
+                api.Dialogs.ShowErrorMessage("The download failed:\n" + Ui.Describe(outcome.Error), Ui.Caption);
+                return;
+            }
+
+            var result = outcome.Value;
+            if (result.NothingInCloud)
+            {
+                api.Dialogs.ShowMessage($"Google Drive has no saves for {game.Name} yet.", Ui.Caption);
+            }
+            else if (result.AlreadyUpToDate)
+            {
+                api.Dialogs.ShowMessage($"This PC already has the latest saves for {game.Name}.", Ui.Caption);
+            }
+            else
+            {
+                ClearNotification(game);
+                api.Dialogs.ShowMessage(
+                    $"Downloaded the saves for {game.Name} uploaded by {result.Remote.Machine} {Ui.When(result.Remote.UploadedUtc)}." +
+                    (result.BackupPath != null ? "\n\nThe previous saves are in this game's local backups." : string.Empty),
+                    Ui.Caption);
+            }
+        }
+
+        public void OpenBackups(Game game)
+        {
+            var link = ActiveLink(game);
+            if (link == null)
+            {
+                return;
+            }
+
+            var folder = Path.Combine(dataDirectory, "backups", link.SyncId);
+            Directory.CreateDirectory(folder);
+            Process.Start(new ProcessStartInfo("explorer.exe", "\"" + folder + "\"") { UseShellExecute = true });
+        }
+
+        public void StopSyncing(Game game)
+        {
+            if (Ui.Ask(api, $"Stop syncing the saves for {game.Name} on this PC?\n\nNothing is deleted: the saves stay on this PC and in Google Drive, and you can set it up again later.",
+                    MessageBoxImage.Question, "Stop syncing", "Cancel") == 0)
+            {
+                Links.Remove(GameKey(game));
+                ClearNotification(game);
+            }
+        }
+
+        // ---- Internals ---------------------------------------------------------------------------------------------
+
+        private SyncEngine CreateEngine()
+        {
+            var current = settings();
+            return new SyncEngine(
+                Google.Store,
+                LocalStates,
+                new BackupStore(Path.Combine(dataDirectory, "backups"), current.BackupsToKeep),
+                new SyncOptions
+                {
+                    MachineName = MachineName,
+                    SnapshotsToKeep = current.SnapshotsToKeep,
+                    TempDirectory = Path.Combine(dataDirectory, "temp"),
+                });
+        }
+
+        private bool TryGetTarget(Game game, GameLink link, out SyncTarget target, out string problem)
+        {
+            try
+            {
+                target = new SyncTarget(link.SyncId, game.Name, link.Config.Resolve(PathContextFor(game)));
+                problem = null;
+                return true;
+            }
+            catch (Exception e)
+            {
+                logger.Warn(e, $"{game.Name}: couldn't resolve the save folders.");
+                target = null;
+                problem = $"Save Sync couldn't work out the save folders for {game.Name}:\n{e.Message}";
+                return false;
+            }
+        }
+
+        private void Upload(Game game, GameLink link, TimeSpan settleDelay, bool interactive)
+        {
+            if (!TryGetTarget(game, link, out var target, out var problem))
+            {
+                NotifyPending(game, problem);
+                return;
+            }
+
+            var outcome = Ui.Run(api, $"Save Sync: uploading the saves for {game.Name}…", true, async cancel =>
+            {
+                if (settleDelay > TimeSpan.Zero)
+                {
+                    // Give the game a moment to finish writing its saves.
+                    await Task.Delay(settleDelay, cancel).ConfigureAwait(false);
+                }
+
+                return await CreateEngine().AfterExitAsync(target, new PlaynitePrompts(api), cancel).ConfigureAwait(false);
+            });
+
+            if (outcome.Canceled)
+            {
+                NotifyPending(game, "The upload was cancelled.");
+                return;
+            }
+
+            if (outcome.Error != null)
+            {
+                logger.Error(outcome.Error, $"{game.Name}: upload failed.");
+                NotifyPending(game, "The upload failed: " + Ui.Describe(outcome.Error));
+                return;
+            }
+
+            var result = outcome.Value;
+            logger.Info($"{game.Name}: after exit → {result.Outcome}" + (result.Uploaded != null ? $" (revision {result.Uploaded.Revision})." : "."));
+            switch (result.Outcome)
+            {
+                case ExitOutcome.CloudUnavailable:
+                    NotifyPending(game, "Google Drive couldn't be reached: " + Ui.Describe(result.Error));
+                    return;
+                case ExitOutcome.Deferred:
+                    NotifyPending(game, result.Error != null ? Ui.Describe(result.Error) : "You chose to decide later.");
+                    return;
+            }
+
+            ClearNotification(game);
+            if (interactive)
+            {
+                api.Dialogs.ShowMessage(
+                    result.Outcome == ExitOutcome.Uploaded ? $"Uploaded the saves for {game.Name} to Google Drive."
+                    : result.Outcome == ExitOutcome.TookCloud ? $"Replaced this PC's saves for {game.Name} with the ones from Google Drive. The previous saves are in this game's local backups."
+                    : $"Nothing to upload: Google Drive already has these saves for {game.Name}.",
+                    Ui.Caption);
+            }
+        }
+
+        /// <summary>When an unlinked library game is launched and Drive already has its saves (from another PC), offer to link it.</summary>
+        private GameLink OfferToLinkCloudGame(Game game)
+        {
+            var ids = cloudGameIds;
+            if (ids == null || game.PluginId == Guid.Empty)
+            {
+                return null;
+            }
+
+            var syncId = DefaultSyncId(game);
+            if (!ids.Contains(syncId))
+            {
+                return null;
+            }
+
+            var choice = Ui.Ask(api,
+                $"Google Drive has saves for {game.Name} from another PC.\n\nSync this game on this PC too? Its saves are downloaded now and uploaded when you quit.",
+                MessageBoxImage.Question, "Sync it", "Never for this game", "Not now");
+            if (choice == 1)
+            {
+                Links.Save(new GameLink { GameKey = GameKey(game), GameName = game.Name, Ignored = true });
+            }
+
+            if (choice != 0)
+            {
+                return null;
+            }
+
+            var outcome = Ui.Run(api, $"Save Sync: reading the setup for {game.Name} from Google Drive…", true,
+                cancel => Google.Store.GetConfigAsync(syncId, cancel));
+            if (outcome.Canceled)
+            {
+                return null;
+            }
+
+            if (outcome.Error != null || outcome.Value == null || outcome.Value.Roots.Count == 0)
+            {
+                api.Dialogs.ShowErrorMessage(
+                    "Couldn't read this game's setup from Google Drive" + (outcome.Error != null ? ":\n" + Ui.Describe(outcome.Error) : ".") +
+                    "\n\nYou can set it up from the game's Save Sync menu.",
+                    Ui.Caption);
+                return null;
+            }
+
+            var link = new GameLink { GameKey = GameKey(game), GameName = game.Name, SyncId = syncId, Config = outcome.Value };
+            Links.Save(link);
+            return link;
+        }
+
+        private bool StartAnyway(string problem)
+        {
+            return Ui.Ask(api, problem + "\n\nStart the game anyway, without syncing?", MessageBoxImage.Error, "Start anyway", "Cancel launch") == 0;
+        }
+
+        private void NotifyPending(Game game, string reason)
+        {
+            api.Notifications.Add(new NotificationMessage(
+                NotificationPrefix + game.Id,
+                $"Save Sync: the latest saves for {game.Name} aren't in Google Drive yet. {reason} Click here to upload them now.",
+                NotificationType.Error,
+                () => UploadNow(game)));
+        }
+
+        private void ClearNotification(Game game)
+        {
+            api.Notifications.Remove(NotificationPrefix + game.Id);
+        }
+    }
+}

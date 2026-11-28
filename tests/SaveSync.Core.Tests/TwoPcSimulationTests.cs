@@ -328,6 +328,23 @@ namespace SaveSync.Core.Tests
         }
 
         [Fact]
+        public async Task DownloadLatest_ReplacesLocalSavesAfterABackup()
+        {
+            Assert.True((await a.Engine.DownloadLatestAsync(a.Target, CancellationToken.None)).NothingInCloud);
+
+            await a.PlayAsync("cloud version");
+            b.WriteSave("slot1.sav", "B's own experiment");
+
+            var result = await b.Engine.DownloadLatestAsync(b.Target, CancellationToken.None);
+
+            Assert.Equal("cloud version", b.ReadSave("slot1.sav"));
+            Assert.Equal("B's own experiment", ReadFromZip(result.BackupPath, "root0/slot1.sav"));
+            Assert.Equal(1, b.State.BaseRevision);
+            Assert.True((await b.Engine.DownloadLatestAsync(b.Target, CancellationToken.None)).AlreadyUpToDate);
+            Assert.Empty(b.Prompts.Asked);
+        }
+
+        [Fact]
         public async Task GameConfig_RoundTripsThroughTheStore()
         {
             var config = new GameSyncConfig

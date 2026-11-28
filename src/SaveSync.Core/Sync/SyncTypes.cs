@@ -129,6 +129,17 @@ namespace SaveSync.Core.Sync
         CloudUnavailable,
     }
 
+    public sealed class DownloadResult
+    {
+        public bool NothingInCloud { get; set; }
+
+        public bool AlreadyUpToDate { get; set; }
+
+        public CloudState Remote { get; set; }
+
+        public string BackupPath { get; set; }
+    }
+
     public sealed class ExitResult
     {
         public ExitOutcome Outcome { get; set; }

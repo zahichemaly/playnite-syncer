@@ -170,7 +170,7 @@ namespace SaveSync.GoogleDrive
                 var refreshToken = LoadRefreshToken();
                 if (refreshToken == null)
                 {
-                    throw new GoogleAuthException("Not signed in to Google. Use Sign in to Google first.");
+                    throw new GoogleAuthException("Not signed in to Google. Sign in from Save Sync's settings (Add-ons → Extensions settings → Generic → Save Sync).");
                 }
 
                 TokenResponse token;

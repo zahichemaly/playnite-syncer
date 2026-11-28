@@ -214,6 +214,31 @@ namespace SaveSync.Core.Sync
             }
         }
 
+        /// <summary>
+        /// "Download now": replaces the local saves with the cloud's current revision (backing them up first),
+        /// whatever their state. The caller confirms with the user beforehand. Cloud failures throw
+        /// <see cref="CloudUnavailableException"/>.
+        /// </summary>
+        public async Task<DownloadResult> DownloadLatestAsync(SyncTarget target, CancellationToken cancel)
+        {
+            var local = localStates.Load(target.SyncId);
+            var remote = await Cloud(() => cloud.GetStateAsync(target.SyncId, cancel)).ConfigureAwait(false);
+            if (remote == null)
+            {
+                return new DownloadResult { NothingInCloud = true };
+            }
+
+            var manifest = SaveScanner.Scan(target.Roots, options.Limits, cancel);
+            if (manifest.ContentHash == remote.ContentHash)
+            {
+                SetBase(local, remote);
+                return new DownloadResult { Remote = remote, AlreadyUpToDate = true };
+            }
+
+            var backup = await DownloadAsync(target, remote, local, cancel).ConfigureAwait(false);
+            return new DownloadResult { Remote = remote, BackupPath = backup };
+        }
+
         private async Task<LaunchResult> PlayOfflineOrCancelAsync(SyncTarget target, ISyncPrompts prompts, LocalSyncState local, Exception error)
         {
             if (!await prompts.ConfirmPlayOfflineAsync(target, error).ConfigureAwait(false))

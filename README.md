@@ -2,7 +2,7 @@
 
 Keep your game saves in sync across your PCs through your own Google Drive, right from [Playnite](https://playnite.link).
 
-> **Status: in development.** The sync engine is built and tested, but it isn't connected to Playnite yet, so the plugin can't sync saves today. See the [roadmap](#roadmap).
+> **Status: in development.** The plugin syncs saves when games start and stop, but it's still being tested in Playnite and there's no release package yet. See the [roadmap](#roadmap).
 
 ## How it works
 
@@ -11,11 +11,15 @@ Keep your game saves in sync across your PCs through your own Google Drive, righ
 - **Nothing is overwritten silently.** Your local saves are backed up before every download. If both PCs changed the saves, you choose which to keep.
 - **Your Drive, your data.** Saves go to a `PlayniteSaveSync` folder in your own Google Drive, and Drive keeps the last 10 versions of each game's saves.
 
-## Using it (once released)
+## Using it
 
-1. Install the plugin on every PC you play on, and sign in to Google once per PC.
-2. Right-click a game → **Save Sync → Configure…** and pick its save folder.
-3. Play. On your other PCs, games from Steam, GOG and other libraries are matched automatically. For games you added by hand, pick the game from the list of games already in your Drive.
+1. Install the plugin on every PC you play on. In its settings (**Extensions → Save Sync → Settings…**), sign in to Google once per PC.
+2. Right-click a game → **Save Sync → Set up save sync…**, add the folder where it keeps its saves, and save.
+3. Play. On your other PCs:
+   - **Games from Steam, GOG and other libraries:** when you launch one, Save Sync offers to sync it.
+   - **Games you added by hand:** use **Set up save sync… → Pick from Google Drive…**.
+
+If something needs your attention, such as an upload that failed or a conflict you postponed, a Playnite notification tells you. Click it to retry. Each game's **Save Sync** menu also has **Upload saves now**, **Download saves from Google Drive…** and **Open local backups**.
 
 ## Requirements
 

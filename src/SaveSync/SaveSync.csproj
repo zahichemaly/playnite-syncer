@@ -6,7 +6,7 @@
     <RootNamespace>SaveSync</RootNamespace>
     <UseWPF>true</UseWPF>
     <LangVersion>latest</LangVersion>
-    <Version>0.0.1</Version>
+    <Version>0.1.0</Version>
     <!-- No Visual Studio on the build machine: compile against the reference-assembly package. -->
     <AutomaticallyUseReferenceAssemblyPackages>true</AutomaticallyUseReferenceAssemblyPackages>
   </PropertyGroup>

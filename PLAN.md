@@ -209,6 +209,17 @@ As a sanity check, removing the commit re-check from the engine makes the mid-up
 ### Phase 3: Playnite integration
 - Event hooks wired to the engine inside progress dialogs. Conflict, offline and lock dialogs. Game menu, Configure window, settings page, status window. Startup recovery notifications.
 
+**Status: built on 2026-11-28 (branch `phase3-playnite-integration`); testing in Playnite is still to do.** The steps are in [docs/phase3-testing.md](docs/phase3-testing.md).
+- **Launch and exit:** `OnGameStarting` and `OnGameStopped` run the engine in Playnite's progress dialog. The exit sync waits the settle delay first. Cancelling during the launch sync cancels the launch. "Download now" can't be cancelled, because stopping halfway through replacing files is worse than waiting.
+- **Dialogs:** the engine's questions (offline, playing on another PC, conflicts at launch and at exit) are Playnite dialogs that explain both sides and say that replaced saves are kept.
+- **Game menu** (Save Sync): *Set up save sync…*, or, once a game is linked: *Upload saves now · Download saves from Google Drive… · Change save folders… · Open local backups · Stop syncing this game…*.
+- **Set-up window:** the sync ID is filled in, and *Pick from Google Drive…* lists the synced games. Folders picked with *Add folder…* are turned into placeholders automatically. Include and exclude patterns are optional. *Check files* previews what would sync. Saving writes `game.json` to Drive and links the game on this PC.
+- **On a second PC:** when an unlinked library game is launched and Drive already has its saves, Save Sync offers *Sync it / Never for this game / Not now*. This uses a list of Drive's games fetched once at startup, so unrelated launches don't wait on Drive.
+- **Recovery:** at startup, any game whose last upload didn't finish gets a notification. So does a failed, cancelled or postponed upload. Clicking the notification uploads.
+- **Settings:** sign in or out with the account shown; Drive folder name; this PC's name; versions to keep; local backups to keep; wait after closing.
+- **Changed from the plan:** the status window is left out; the notifications and the per-game menu cover it. The snapshot browser stays in Phase 5. The Phase 0 probes are removed. The link between a Playnite game and its sync ID, with a local copy of its setup, lives in `links.json` (`LinkStore` in Core, tested).
+- **Engine additions:** `DownloadLatestAsync` for "Download now". The restore step no longer honors cancellation once it starts writing into save folders.
+
 ### Phase 4: Packaging and two-PC rollout
 - A README with a step-by-step Google Cloud setup and a "games not to enable" note (Steam Cloud). `pack.ps1` produces a `.pext`. Install on both PCs.
 - Manual test matrix:
