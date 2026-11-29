@@ -6,7 +6,7 @@
 
 ## Setup
 
-- **Program:** [`spikes/MegaSpike`](../spikes/MegaSpike/Program.cs), a throwaway console program. It isn't part of `SaveSync.slnx`, the tests or the package.
+- **Program:** a throwaway console program (MegaSpike), not kept in the repository.
 - **Runtime:** .NET Framework 4.6.2 with Newtonsoft.Json **10.0.3**, the version Playnite ships, and MegaApiClient **1.10.5** (September 2025, MIT licence).
 - **Account:** a real account with 64 items (36 GB used of 50 GB). Two-factor sign-in isn't turned on for it.
 - **Two PCs:** two clients with their own connections stood in for two PCs. Client B always fetched fresh from MEGA.
@@ -73,17 +73,3 @@ For comparison, Syncer's part of a launch on Google Drive is 0.75 s (0.1.4).
 - **Your MEGA rubbish bin:** the two test folders (`PlayniteSaveSync-spike-…` and `PlayniteSaveSync-speed-…`, about 51 MB) are there; empty it whenever you like.
 - **Session:** ended on MEGA's side, and the session file was deleted.
 - **This PC:** `%LOCALAPPDATA%\SyncerMegaSpike\spike.log` holds the full request log. It contains no credentials.
-
-## Running it again
-
-```powershell
-dotnet build spikes/MegaSpike/MegaSpike.csproj
-```
-
-Then run `spikes\MegaSpike\bin\Debug\net462\MegaSpike.exe` with one of these commands:
-
-- `login` signs in. Run it in a terminal; it asks for the email, password and two-factor code.
-- `nodes` times the full fetch.
-- `probe` runs the store operations.
-- `speed` runs the transfer tests.
-- `logout` ends the session.

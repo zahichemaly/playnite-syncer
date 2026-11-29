@@ -6,7 +6,7 @@
 
 ## Setup
 
-- **Program:** [`spikes/OneDriveSpike`](../spikes/OneDriveSpike/Program.cs), a throwaway console program. It isn't part of `SaveSync.slnx`, the tests or the package.
+- **Program:** a throwaway console program (OneDriveSpike), not kept in the repository.
 - **Runtime:** .NET Framework 4.6.2, Newtonsoft.Json 10.0.3 and `HttpClient`. No Microsoft SDK: Graph is plain REST, like Google Drive.
 - **App registration:** "Syncer" in the developer's Entra directory, client ID `5227d84c-8f75-4f7b-8969-a89fd33ac857` (not a secret). Personal accounts only, platform "Mobile and desktop applications" with redirect `http://localhost`, public client flows on. Delegated permissions `Files.ReadWrite.AppFolder`, `offline_access`, `User.Read`.
 - **Account:** a personal Microsoft account whose OneDrive had never been used (0 KB of 5 GB).
@@ -67,11 +67,3 @@ For comparison: Google Drive 0.75–0.9 s to launch and 4.0 s to quit; MEGA 0.44
 
 - **OneDrive:** an empty `Apps/Syncer` folder, and the spike's two test folders (about 60 MB) in the **recycle bin**.
 - **This PC:** the token was deleted (`logout`). `%LOCALAPPDATA%\SyncerOneDriveSpike\spike.log` holds the request log, with no tokens or contents.
-
-## Running it again
-
-```powershell
-dotnet build spikes/OneDriveSpike/OneDriveSpike.csproj
-```
-
-Then run `spikes\OneDriveSpike\bin\Debug\net462\OneDriveSpike.exe` with `login` (opens the browser), `probe`, `speed` or `logout`.
