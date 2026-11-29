@@ -54,7 +54,7 @@ $files = Get-ChildItem $build -File | Where-Object {
 $files | Copy-Item -Destination $staging
 
 # 4. Check the staged files.
-foreach ($required in 'SaveSync.dll', 'SaveSync.Core.dll', 'SaveSync.GoogleDrive.dll', 'SaveSync.OneDrive.dll', 'SaveSync.Mega.dll', 'MegaApiClient.dll', 'extension.yaml', 'icon.png', 'google-client.json') {
+foreach ($required in 'SaveSync.dll', 'SaveSync.Core.dll', 'SaveSync.GoogleDrive.dll', 'SaveSync.OneDrive.dll', 'SaveSync.Dropbox.dll', 'SaveSync.Mega.dll', 'MegaApiClient.dll', 'extension.yaml', 'icon.png', 'google-client.json') {
     if (-not (Test-Path (Join-Path $staging $required))) { throw "$required is missing from the build output." }
 }
 

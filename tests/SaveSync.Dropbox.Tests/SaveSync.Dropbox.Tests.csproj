@@ -1,0 +1,32 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net462</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.12.0" />
+    <PackageReference Include="xunit" Version="2.9.3" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="2.8.2" PrivateAssets="all" />
+    <!-- Tests run outside Playnite, so they need the real Newtonsoft runtime (same version Playnite ships). -->
+    <PackageReference Include="Newtonsoft.Json" Version="10.0.3" NoWarn="NU1903" />
+    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\SaveSync.Core\SaveSync.Core.csproj" />
+    <ProjectReference Include="..\..\src\SaveSync.Dropbox\SaveSync.Dropbox.csproj" />
+    <Reference Include="System.IO.Compression" />
+    <Reference Include="System.Net.Http" />
+    <Reference Include="System.Security" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Shared with SaveSync.Core.Tests: the two-PC test helpers and the ICloudStore contract. -->
+    <Compile Include="..\SaveSync.Core.Tests\Support\TestSupport.cs" Link="Shared\TestSupport.cs" />
+    <Compile Include="..\SaveSync.Core.Tests\Support\CloudStoreContract.cs" Link="Shared\CloudStoreContract.cs" />
+  </ItemGroup>
+
+</Project>

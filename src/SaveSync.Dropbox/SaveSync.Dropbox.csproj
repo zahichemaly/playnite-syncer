@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Dropbox sign-in, a small Dropbox API client and the Dropbox-backed ICloudStore. No Playnite references. -->
+  <PropertyGroup>
+    <TargetFramework>net462</TargetFramework>
+    <AssemblyName>SaveSync.Dropbox</AssemblyName>
+    <RootNamespace>SaveSync.Dropbox</RootNamespace>
+    <LangVersion>latest</LangVersion>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Same version Playnite ships; Playnite provides it at runtime (see SaveSync.csproj). -->
+    <PackageReference Include="Newtonsoft.Json" Version="10.0.3" ExcludeAssets="runtime" NoWarn="NU1903" />
+    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\SaveSync.Core\SaveSync.Core.csproj" />
+    <Reference Include="System.Net.Http" />
+    <Reference Include="System.Security" />
+    <InternalsVisibleTo Include="SaveSync.Dropbox.Tests" />
+  </ItemGroup>
+
+</Project>

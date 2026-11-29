@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Syncer: game save sync for Playnite</title>
-  <meta name="description" content="Syncer is a Playnite add-on that keeps your game saves in sync across your PCs through your own Google Drive or MEGA account.">
+  <meta name="description" content="Syncer is a Playnite add-on that keeps your game saves in sync across your PCs through your own Google Drive, OneDrive, Dropbox or MEGA account, or a shared folder.">
   <link rel="icon" href="icon.png">
   <link rel="stylesheet" href="style.css">
 </head>
@@ -14,13 +14,13 @@
       <img src="icon.png" alt="Syncer icon: an arcade joystick">
       <div>
         <h1>Syncer</h1>
-        <p class="lead">A <a href="https://playnite.link">Playnite</a> add-on that keeps your game saves in sync across your PCs, through your own Google Drive, OneDrive or MEGA account, or a folder they share, such as on a NAS.</p>
+        <p class="lead">A <a href="https://playnite.link">Playnite</a> add-on that keeps your game saves in sync across your PCs, through your own Google Drive, OneDrive, Dropbox or MEGA account, or a folder they share, such as on a NAS.</p>
       </div>
     </header>
 
     <h2>How it works</h2>
     <ul>
-      <li><strong>Before a game starts,</strong> Syncer downloads the newest saves from your Google Drive or MEGA account if another PC has played since.</li>
+      <li><strong>Before a game starts,</strong> Syncer downloads the newest saves from your cloud if another PC has played since.</li>
       <li><strong>After you quit,</strong> it uploads your saves.</li>
       <li><strong>Nothing is overwritten silently.</strong> Your local saves are backed up before every download. If two PCs both changed the saves, you choose which to keep.</li>
       <li><strong>Earlier versions are kept.</strong> Your cloud keeps the last 10 versions of each game's saves.</li>
@@ -33,20 +33,22 @@
       <p>Details are in the <a href="privacy.html">privacy policy</a>.</p>
     </div>
 
-    <h2>Using MEGA instead</h2>
+    <h2>Using OneDrive, Dropbox, MEGA or a shared folder instead</h2>
     <div class="card">
-      <p>You sign in to MEGA with your email and password in Syncer's own window. Syncer doesn't store the password, only a MEGA session, encrypted for your Windows account. MEGA can't limit an app to one folder, so this session could open your whole MEGA account; Syncer only uses its own <code>PlayniteSaveSync</code> folder. Details are in the <a href="privacy.html">privacy policy</a>.</p>
+      <p><strong>OneDrive</strong> and <strong>Dropbox:</strong> you sign in in your browser, and Syncer can only see its own folder: <code>Apps/Syncer</code> in your OneDrive, or <code>Apps/Syncer for Playnite</code> in your Dropbox.</p>
+      <p><strong>Shared folder:</strong> pick a folder all your PCs can reach, such as one on a NAS. Your saves stay on your own devices.</p>
+      <p><strong>MEGA:</strong> you sign in to MEGA with your email and password in Syncer's own window. Syncer doesn't store the password, only a MEGA session, encrypted for your Windows account. MEGA can't limit an app to one folder, so this session could open your whole MEGA account; Syncer only uses its own <code>PlayniteSaveSync</code> folder. Details are in the <a href="privacy.html">privacy policy</a>.</p>
     </div>
 
     <h2>Get it</h2>
-    <p>Syncer is free and open source. Download the <code>.pext</code> file from the latest release, drag it onto Playnite, restart Playnite, and in Syncer's settings choose Google Drive or MEGA and sign in. Use the same service and account on every PC.</p>
+    <p>Syncer is free and open source. Download the <code>.pext</code> file from the latest release, drag it onto Playnite, restart Playnite, and in Syncer's settings choose a service and sign in, or pick a shared folder. Use the same service and account, or the same folder, on every PC.</p>
     <a class="button" href="https://github.com/zahichemaly/playnite-syncer/releases/latest">Download the latest release</a>
     <a class="button secondary" href="https://github.com/zahichemaly/playnite-syncer">Source code on GitHub</a>
   </main>
 
   <footer>
     <a href="privacy.html">Privacy policy</a> · <a href="terms.html">Terms of service</a> · <a href="https://github.com/zahichemaly/playnite-syncer">GitHub</a>
-    <br>Syncer isn't affiliated with or endorsed by Playnite, Google or MEGA. Google Drive is a trademark of Google LLC; MEGA is a trademark of Mega Limited.
+    <br>Syncer isn't affiliated with or endorsed by Playnite, Google, Microsoft, Dropbox or MEGA. Google Drive is a trademark of Google LLC; OneDrive is a trademark of Microsoft Corporation; Dropbox is a trademark of Dropbox, Inc.; MEGA is a trademark of Mega Limited.
   </footer>
 </body>
 </html>

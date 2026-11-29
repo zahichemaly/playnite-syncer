@@ -37,6 +37,7 @@ namespace SaveSync
             var providers = new CloudProviders(
                 new GoogleDriveProvider(dataDirectory, () => settings.Settings),
                 new OneDriveProvider(dataDirectory, () => settings.Settings),
+                new DropboxProvider(dataDirectory, () => settings.Settings),
                 new MegaProvider(dataDirectory, () => settings.Settings, version),
                 new FolderProvider(dataDirectory, () => settings.Settings));
             Coordinator = new SyncCoordinator(api, providers, () => settings.Settings, dataDirectory);
