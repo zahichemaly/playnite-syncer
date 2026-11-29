@@ -1,6 +1,5 @@
 using Playnite.SDK;
 using SaveSync.Core;
-using SaveSync.GoogleDrive;
 using System;
 using System.Globalization;
 using System.Linq;
@@ -39,11 +38,21 @@ namespace SaveSync.Common
         /// </summary>
         public static ProgressOutcome<T> Run<T>(IPlayniteAPI api, string text, bool cancelable, Func<CancellationToken, Task<T>> work)
         {
+            return Run(api, text, cancelable, (cancel, status) => work(cancel));
+        }
+
+        /// <summary>
+        /// <see cref="Run{T}(IPlayniteAPI, string, bool, Func{CancellationToken, Task{T}})"/> whose work can add a second
+        /// line to the dialog, such as how much has been uploaded (null removes it). Callable from any thread.
+        /// </summary>
+        public static ProgressOutcome<T> Run<T>(IPlayniteAPI api, string text, bool cancelable, Func<CancellationToken, Action<string>, Task<T>> work)
+        {
             var value = default(T);
             var result = api.Dialogs.ActivateGlobalProgress(
                 (Func<GlobalProgressActionArgs, Task>)(async progress =>
                 {
-                    value = await Task.Run(() => work(progress.CancelToken)).ConfigureAwait(false);
+                    Action<string> status = detail => progress.Text = detail == null ? text : text + "\n" + detail;
+                    value = await Task.Run(() => work(progress.CancelToken, status)).ConfigureAwait(false);
                 }),
                 new GlobalProgressOptions(text, cancelable) { IsIndeterminate = true });
 
@@ -67,31 +76,11 @@ namespace SaveSync.Common
             return api.MainView.UIDispatcher.Invoke(() => Ask(api, message, icon, options));
         }
 
-        /// <summary>Why a sign-in can be missing; shown in the sign-in dialogs.</summary>
-        public const string SignInReasons =
-            "This happens after signing out, removing Syncer's access in your Google account, or not using Syncer for 6 months.";
-
-        /// <summary>True if the error, anywhere in its chain, means "sign in to Google again".</summary>
-        public static bool IsSignInProblem(Exception error)
-        {
-            for (var current = error; current != null; current = current.InnerException)
-            {
-                if (current is GoogleSignInRequiredException)
-                {
-                    return true;
-                }
-
-                if (current is AggregateException aggregate && aggregate.InnerExceptions.Any(IsSignInProblem))
-                {
-                    return true;
-                }
-            }
-
-            return false;
-        }
-
-        /// <summary>The most useful message from an exception chain.</summary>
-        public static string Describe(Exception error)
+        /// <summary>
+        /// The most useful message from an exception chain. <paramref name="service"/> names what a connection
+        /// failure couldn't reach ("Google"); for cloud errors, use the provider's Describe, which passes it.
+        /// </summary>
+        public static string Describe(Exception error, string service = null)
         {
             while ((error is AggregateException || error is CloudUnavailableException || error is TargetInvocationException) && error.InnerException != null)
             {
@@ -100,10 +89,17 @@ namespace SaveSync.Common
 
             if (error is HttpRequestException)
             {
-                return "Couldn't reach Google: " + (error.InnerException?.Message ?? error.Message);
+                var reason = error.InnerException?.Message ?? error.Message;
+                return service == null ? "Couldn't connect: " + reason : $"Couldn't reach {service}: {reason}";
             }
 
             return error?.Message ?? "Unknown error.";
+        }
+
+        /// <summary>The text with its first letter in capitals, for a name that starts a sentence ("the shared folder").</summary>
+        public static string Sentence(string text)
+        {
+            return string.IsNullOrEmpty(text) ? text : char.ToUpper(text[0], CultureInfo.CurrentCulture) + text.Substring(1);
         }
 
         public static string Size(long bytes)

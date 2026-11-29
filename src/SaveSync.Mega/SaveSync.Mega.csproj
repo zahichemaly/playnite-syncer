@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- MEGA sign-in, the session and the MEGA-backed ICloudStore, over MegaApiClient. No Playnite references. -->
+  <PropertyGroup>
+    <TargetFramework>net462</TargetFramework>
+    <AssemblyName>SaveSync.Mega</AssemblyName>
+    <RootNamespace>SaveSync.Mega</RootNamespace>
+    <LangVersion>latest</LangVersion>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- MIT. Its net46 build is one DLL and references Newtonsoft.Json 10.0.0.0, the version Playnite ships. -->
+    <PackageReference Include="MegaApiClient" Version="1.10.5" />
+    <!-- Same version Playnite ships; Playnite provides it at runtime (see SaveSync.csproj). -->
+    <PackageReference Include="Newtonsoft.Json" Version="10.0.3" ExcludeAssets="runtime" NoWarn="NU1903" />
+    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\SaveSync.Core\SaveSync.Core.csproj" />
+    <Reference Include="System.Net.Http" />
+    <Reference Include="System.Security" />
+    <InternalsVisibleTo Include="SaveSync.Mega.Tests" />
+  </ItemGroup>
+
+</Project>

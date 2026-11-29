@@ -2,6 +2,7 @@ using Playnite.SDK;
 using Playnite.SDK.Events;
 using Playnite.SDK.Models;
 using Playnite.SDK.Plugins;
+using SaveSync.Providers;
 using SaveSync.Services;
 using SaveSync.Settings;
 using System;
@@ -12,7 +13,7 @@ using System.Windows.Controls;
 namespace SaveSync
 {
     /// <summary>
-    /// Syncer: before a synced game starts, get its newest saves from Google Drive; after it exits, upload them.
+    /// Syncer: before a synced game starts, get its newest saves from the cloud; after it exits, upload them.
     /// This class only wires Playnite's events and menus to <see cref="SyncCoordinator"/>.
     /// </summary>
     public class SaveSyncPlugin : GenericPlugin
@@ -32,12 +33,16 @@ namespace SaveSync
             Directory.CreateDirectory(dataDirectory);
 
             settings = new SaveSyncSettingsViewModel(this, api);
-            Google = new GoogleSession(dataDirectory, () => settings.Settings);
-            Coordinator = new SyncCoordinator(api, Google, () => settings.Settings, dataDirectory);
+            var version = typeof(SaveSyncPlugin).Assembly.GetName().Version.ToString(3);
+            var providers = new CloudProviders(
+                new GoogleDriveProvider(dataDirectory, () => settings.Settings),
+                new OneDriveProvider(dataDirectory, () => settings.Settings),
+                new DropboxProvider(dataDirectory, () => settings.Settings),
+                new MegaProvider(dataDirectory, () => settings.Settings, version),
+                new FolderProvider(dataDirectory, () => settings.Settings));
+            Coordinator = new SyncCoordinator(api, providers, () => settings.Settings, dataDirectory);
             Properties = new GenericPluginProperties { HasSettings = true };
         }
-
-        internal GoogleSession Google { get; }
 
         internal SyncCoordinator Coordinator { get; }
 
@@ -85,7 +90,7 @@ namespace SaveSync
             }
 
             yield return GameItem("Upload saves now", () => Coordinator.UploadNow(game));
-            yield return GameItem("Download saves from Google Drive…", () => Coordinator.DownloadNow(game));
+            yield return GameItem($"Download saves from {Coordinator.Provider.Name}…", () => Coordinator.DownloadNow(game));
             yield return GameItem("Change save folders…", () => Coordinator.Configure(game));
             yield return GameItem("Open local backups", () => Coordinator.OpenBackups(game));
             yield return GameItem("Stop syncing this game…", () => Coordinator.StopSyncing(game));

@@ -7,6 +7,9 @@ obj/
 *.pext
 artifacts/
 
+# Throwaway spike programs stay on the PC that ran them; their results go in notes/.
+spikes/
+
 # Google OAuth client downloaded from the Cloud console. Shipped next to the plugin DLL, never committed.
 google-client.json
 client_secret_*.json

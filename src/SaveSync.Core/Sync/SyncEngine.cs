@@ -333,7 +333,8 @@ namespace SaveSync.Core.Sync
             {
                 using (var file = new FileStream(zipPath, FileMode.Create, FileAccess.Write, FileShare.None))
                 {
-                    await Cloud(() => cloud.DownloadSnapshotAsync(target.SyncId, remote.Snapshot, remote.SnapshotRef, file, cancel)).ConfigureAwait(false);
+                    var counted = Counted(file, uploading: false, remote.SnapshotBytes);
+                    await Cloud(() => cloud.DownloadSnapshotAsync(target.SyncId, remote.Snapshot, remote.SnapshotRef, counted, cancel)).ConfigureAwait(false);
                     timer.Done($"download ({file.Length} bytes)");
                 }
 
@@ -382,10 +383,13 @@ namespace SaveSync.Core.Sync
 
                 timer.Done("zip");
                 string reference;
+                long snapshotBytes;
                 using (var file = new FileStream(zipPath, FileMode.Open, FileAccess.Read, FileShare.Read))
                 {
-                    reference = await Cloud(() => cloud.UploadSnapshotAsync(target.SyncId, name, file, cancel)).ConfigureAwait(false);
-                    timer.Done($"upload ({file.Length} bytes)");
+                    snapshotBytes = file.Length;
+                    var counted = Counted(file, uploading: true, snapshotBytes);
+                    reference = await Cloud(() => cloud.UploadSnapshotAsync(target.SyncId, name, counted, cancel)).ConfigureAwait(false);
+                    timer.Done($"upload ({snapshotBytes} bytes)");
                 }
 
                 var current = await Cloud(() => cloud.GetStateAsync(target.SyncId, cancel)).ConfigureAwait(false);
@@ -402,13 +406,25 @@ namespace SaveSync.Core.Sync
                     Revision = revision,
                     Snapshot = name,
                     SnapshotRef = reference,
+                    SnapshotBytes = snapshotBytes,
                     ContentHash = manifest.ContentHash,
                     FileCount = manifest.Files.Count,
                     TotalBytes = manifest.TotalBytes,
                     UploadedUtc = now,
                     Machine = options.MachineName,
                 };
-                await Cloud(() => cloud.PutStateAsync(target.SyncId, state, cancel)).ConfigureAwait(false);
+                try
+                {
+                    await Cloud(() => cloud.PutStateAsync(target.SyncId, state, cancel)).ConfigureAwait(false);
+                }
+                catch (CloudUnavailableException e) when (e.InnerException is CloudStateChangedException changed)
+                {
+                    // The store's own check (a conditional write) found that another PC wrote the state since the
+                    // re-check above. Same as the re-check failing: drop this upload and decide again.
+                    await BestEffort(() => cloud.DeleteSnapshotAsync(target.SyncId, name, cancel)).ConfigureAwait(false);
+                    throw new RemoteChangedException(changed.Message);
+                }
+
                 timer.Done("write cloud state");
 
                 local.BaseRevision = revision;
@@ -426,6 +442,13 @@ namespace SaveSync.Core.Sync
             {
                 AtomicFile.TryDelete(zipPath);
             }
+        }
+
+        /// <summary>The stream itself if nobody wants progress; otherwise one that reports it as the store reads or writes.</summary>
+        private Stream Counted(Stream file, bool uploading, long? totalBytes)
+        {
+            var transfer = options.Transfer;
+            return transfer == null ? file : new ProgressStream(file, bytes => transfer(new TransferProgress(uploading, bytes, totalBytes)));
         }
 
         /// <summary>Keeps the newest snapshots (and always the current one). Best effort: a failure is retried on the next upload.</summary>

@@ -54,8 +54,13 @@ $files = Get-ChildItem $build -File | Where-Object {
 $files | Copy-Item -Destination $staging
 
 # 4. Check the staged files.
-foreach ($required in 'SaveSync.dll', 'SaveSync.Core.dll', 'SaveSync.GoogleDrive.dll', 'extension.yaml', 'icon.png', 'google-client.json') {
+foreach ($required in 'SaveSync.dll', 'SaveSync.Core.dll', 'SaveSync.GoogleDrive.dll', 'SaveSync.OneDrive.dll', 'SaveSync.Dropbox.dll', 'SaveSync.Mega.dll', 'MegaApiClient.dll', 'extension.yaml', 'icon.png', 'google-client.json') {
     if (-not (Test-Path (Join-Path $staging $required))) { throw "$required is missing from the build output." }
+}
+
+# Playnite has its own Newtonsoft.Json and can't load a second copy: the plugin must use Playnite's.
+if (Test-Path (Join-Path $staging 'Newtonsoft.Json.dll')) {
+    throw "Newtonsoft.Json.dll is in the build output. Every project must reference it with ExcludeAssets=""runtime""."
 }
 
 $version = ((Get-Content (Join-Path $staging 'extension.yaml') | Where-Object { $_ -match '^\s*Version:' }) -replace '^\s*Version:\s*', '').Trim()

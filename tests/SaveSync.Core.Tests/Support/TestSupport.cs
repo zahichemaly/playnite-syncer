@@ -124,6 +124,9 @@ namespace SaveSync.Core.Tests.Support
         /// <summary>Number of upcoming PutStateAsync calls that fail (the snapshot upload before them succeeds).</summary>
         public int FailPutStateCount { get; set; }
 
+        /// <summary>The next state write is refused as a store's conditional write would (another PC wrote first).</summary>
+        public bool RejectNextPutState { get; set; }
+
         /// <summary>Runs once, right after the next snapshot upload finishes.</summary>
         public Func<Task> AfterNextSnapshotUpload { get; set; }
 
@@ -161,6 +164,12 @@ namespace SaveSync.Core.Tests.Support
             {
                 FailPutStateCount--;
                 throw new IOException("Connection lost (simulated).");
+            }
+
+            if (RejectNextPutState)
+            {
+                RejectNextPutState = false;
+                throw new CloudStateChangedException("The state changed since it was read (simulated conditional write).");
             }
 
             return inner.PutStateAsync(syncId, state, cancel);
@@ -257,11 +266,15 @@ namespace SaveSync.Core.Tests.Support
                 SnapshotsToKeep = snapshotsToKeep,
                 Log = LogLines.Add,
                 BackgroundWrites = BackgroundWrites,
+                Transfer = Transfers.Add,
             });
             Target = new SyncTarget(GameSyncId, "Test Game", new[] { new ResolvedRoot(SavesDirectory) });
         }
 
         public string Name { get; }
+
+        /// <summary>Every progress report from snapshot uploads and downloads, in order.</summary>
+        public List<TransferProgress> Transfers { get; } = new List<TransferProgress>();
 
         public string SavesDirectory { get; }
 

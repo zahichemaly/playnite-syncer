@@ -2,8 +2,11 @@ using Playnite.SDK;
 using Playnite.SDK.Data;
 using SaveSync.Common;
 using SaveSync.GoogleDrive;
+using SaveSync.Providers;
 using System;
 using System.Collections.Generic;
+using System.ComponentModel;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
@@ -13,18 +16,29 @@ namespace SaveSync.Settings
 {
     public class SaveSyncSettings : ObservableObject
     {
+        private string cloudProviderId = GoogleDriveProvider.ProviderId;
         private string driveRootFolderName = GoogleDriveStore.DefaultRootFolderName;
         private string machineName = string.Empty;
         private int snapshotsToKeep = 10;
         private int backupsToKeep = 5;
         private int settleDelaySeconds = 3;
 
+        /// <summary>
+        /// The cloud this PC syncs with, by <see cref="CloudProvider.Id"/>. Settings saved before there was a choice
+        /// don't have it, so they get Google Drive, which was the only provider then.
+        /// </summary>
+        public string CloudProviderId { get => cloudProviderId; set => SetValue(ref cloudProviderId, value); }
+
+        /// <summary>
+        /// The folder the saves are kept in, in whichever cloud is chosen. Named after Drive because it was the only
+        /// provider when this setting was added; renaming it would lose the saved value.
+        /// </summary>
         public string DriveRootFolderName { get => driveRootFolderName; set => SetValue(ref driveRootFolderName, value); }
 
         /// <summary>Shown to other PCs ("playing on …", "uploaded by …"). Empty = the Windows computer name.</summary>
         public string MachineName { get => machineName; set => SetValue(ref machineName, value); }
 
-        /// <summary>Snapshots kept per game in Google Drive.</summary>
+        /// <summary>Snapshots kept per game in the cloud.</summary>
         public int SnapshotsToKeep { get => snapshotsToKeep; set => SetValue(ref snapshotsToKeep, value); }
 
         /// <summary>Local backups kept per game, taken before saves are replaced.</summary>
@@ -41,6 +55,8 @@ namespace SaveSync.Settings
         private SaveSyncSettings editingClone;
         private SaveSyncSettings settings;
         private string accountStatus = string.Empty;
+        private int accountCheck;
+        private IReadOnlyList<ProviderOption> providerOptions;
 
         public SaveSyncSettingsViewModel(SaveSyncPlugin plugin, IPlayniteAPI api)
         {
@@ -56,14 +72,58 @@ namespace SaveSync.Settings
             get => settings;
             set
             {
+                if (settings != null)
+                {
+                    settings.PropertyChanged -= OnSettingChanged;
+                }
+
                 settings = value;
+                if (settings != null)
+                {
+                    settings.PropertyChanged += OnSettingChanged;
+                }
+
                 OnPropertyChanged();
+                OnPropertyChanged(nameof(SelectedProviderId));
             }
         }
 
         public string AccountStatus { get => accountStatus; set => SetValue(ref accountStatus, value); }
 
-        public string GoogleClientStatus => GoogleClientConfig.Describe(GoogleClientConfig.DefaultPath);
+        /// <summary>
+        /// The cloud services to choose from. Built once: a new list makes WPF's list box drop its selection and
+        /// write "nothing" back as the chosen service.
+        /// </summary>
+        public IReadOnlyList<ProviderOption> ProviderOptions =>
+            providerOptions ?? (providerOptions = plugin.Coordinator.Providers.All.Select(p => new ProviderOption(p.Id, p.DisplayName)).ToList());
+
+        /// <summary>The service chosen in the list. An empty choice, which WPF sends when the list's selection is lost, is ignored.</summary>
+        public string SelectedProviderId
+        {
+            get => Provider.Id;
+            set
+            {
+                if (!string.IsNullOrEmpty(value) && value != Settings.CloudProviderId)
+                {
+                    Settings.CloudProviderId = value;
+                }
+            }
+        }
+
+        // Labels that name the cloud provider chosen in the settings.
+        public string AccountHeading => Provider.AccountHeading;
+
+        public string SignInText => Provider.SignInLabel;
+
+        public string SignOutText => Provider.SignOutLabel;
+
+        public string ProviderStatus => Provider.SetupStatus;
+
+        public string FolderHeading => Provider.FolderHeading;
+
+        public string FolderHint => Provider.FolderHint;
+
+        public string SnapshotsLabel => $"Versions to keep per game in {Provider.Name}";
 
         public string DefaultMachineName => $"Leave empty to use this PC's name ({Environment.MachineName}).";
 
@@ -71,10 +131,13 @@ namespace SaveSync.Settings
 
         public ICommand SignOutCommand { get; }
 
+        /// <summary>The provider chosen in the settings, saved or not yet.</summary>
+        private CloudProvider Provider => plugin.Coordinator.Providers.Get(Settings.CloudProviderId);
+
         public void BeginEdit()
         {
             editingClone = Serialization.GetClone(Settings);
-            OnPropertyChanged(nameof(GoogleClientStatus));
+            RefreshProviderLabels();
             RefreshAccountStatus();
         }
 
@@ -87,25 +150,48 @@ namespace SaveSync.Settings
         {
             Settings.DriveRootFolderName = Settings.DriveRootFolderName?.Trim() ?? string.Empty;
             Settings.MachineName = Settings.MachineName?.Trim() ?? string.Empty;
+            Settings.CloudProviderId = Provider.Id;
             plugin.SavePluginSettings(Settings);
+            if (editingClone != null && plugin.Coordinator.Providers.Get(editingClone.CloudProviderId).Id != Settings.CloudProviderId)
+            {
+                plugin.Coordinator.OnProviderChanged();
+            }
+        }
+
+        private void OnSettingChanged(object sender, PropertyChangedEventArgs e)
+        {
+            if (e.PropertyName == nameof(SaveSyncSettings.CloudProviderId))
+            {
+                RefreshProviderLabels();
+                RefreshAccountStatus();
+            }
+        }
+
+        private void RefreshProviderLabels()
+        {
+            foreach (var label in new[] { nameof(SelectedProviderId), nameof(AccountHeading), nameof(SignInText), nameof(SignOutText), nameof(ProviderStatus), nameof(FolderHeading), nameof(FolderHint), nameof(SnapshotsLabel) })
+            {
+                OnPropertyChanged(label);
+            }
         }
 
         public bool VerifySettings(out List<string> errors)
         {
             errors = new List<string>();
+            var provider = Provider;
             var folder = Settings.DriveRootFolderName?.Trim();
             if (string.IsNullOrEmpty(folder))
             {
-                errors.Add("The Google Drive folder name can't be empty.");
+                errors.Add($"The name under \"{provider.FolderHeading}\" can't be empty.");
             }
             else if (folder.IndexOfAny(new[] { '/', '\\', '\'' }) >= 0)
             {
-                errors.Add("The Google Drive folder name can't contain / \\ or '.");
+                errors.Add($"The name under \"{provider.FolderHeading}\" can't contain / \\ or '.");
             }
 
             if (Settings.SnapshotsToKeep < 1 || Settings.SnapshotsToKeep > 100)
             {
-                errors.Add("Keep between 1 and 100 versions in Google Drive.");
+                errors.Add($"Keep between 1 and 100 versions in {provider.Name}.");
             }
 
             if (Settings.BackupsToKeep < 1 || Settings.BackupsToKeep > 50)
@@ -123,37 +209,48 @@ namespace SaveSync.Settings
 
         private void RefreshAccountStatus()
         {
-            if (!plugin.Google.HasStoredSignIn)
+            var provider = Provider;
+            // A check that finishes after the user picked another provider mustn't overwrite the newer status.
+            var check = Interlocked.Increment(ref accountCheck);
+            if (!provider.HasStoredSignIn)
             {
-                AccountStatus = "Not signed in.";
+                AccountStatus = provider.NotSignedInStatus;
                 return;
             }
 
-            AccountStatus = "Checking the Google account…";
+            AccountStatus = $"Checking {provider.ServiceName}…";
             Task.Run(async () =>
             {
+                string status;
                 try
                 {
-                    var user = await plugin.Google.GetUserAsync(CancellationToken.None).ConfigureAwait(false);
-                    AccountStatus = $"Signed in as {user}.";
+                    var account = await provider.GetAccountAsync(CancellationToken.None).ConfigureAwait(false);
+                    status = provider.SignedInStatus(account);
                 }
-                catch (Exception e) when (Ui.IsSignInProblem(e))
+                catch (Exception e) when (provider.IsSignInProblem(e))
                 {
-                    AccountStatus = "Not signed in: the sign-in expired or was removed. Sign in again.";
+                    status = "Not signed in: the sign-in expired or was removed. Sign in again.";
                 }
                 catch (Exception e)
                 {
-                    AccountStatus = "Signed in, but Google couldn't be reached: " + Ui.Describe(e);
+                    status = provider.UncheckedStatus(provider.Describe(e));
+                }
+
+                if (check == Volatile.Read(ref accountCheck))
+                {
+                    AccountStatus = status;
                 }
             });
         }
 
         private void SignIn()
         {
-            var user = plugin.Coordinator.SignIn();
-            if (user != null)
+            Interlocked.Increment(ref accountCheck);
+            var provider = Provider;
+            var account = plugin.Coordinator.SignIn(provider);
+            if (account != null)
             {
-                AccountStatus = $"Signed in as {user}.";
+                AccountStatus = provider.SignedInStatus(account);
             }
             else
             {
@@ -163,14 +260,31 @@ namespace SaveSync.Settings
 
         private void SignOut()
         {
-            if (Ui.Ask(api, "Sign out of Google on this PC?\n\nSaves stop syncing on this PC until you sign in again. Nothing is deleted.",
-                    MessageBoxImage.Question, "Sign out", "Cancel") != 0)
+            var provider = Provider;
+            if (Ui.Ask(api, provider.SignOutQuestion, MessageBoxImage.Question, provider.SignOutLabel, "Cancel") != 0)
             {
                 return;
             }
 
-            var outcome = Ui.Run(api, "Syncer: signing out…", false, cancel => plugin.Google.SignOutAsync(cancel));
-            AccountStatus = outcome.Error == null ? "Not signed in." : "Sign-out failed: " + Ui.Describe(outcome.Error);
+            Interlocked.Increment(ref accountCheck);
+            var outcome = Ui.Run(api, "Syncer: signing out…", false, cancel => provider.SignOutAsync(cancel));
+            AccountStatus = outcome.Error != null ? "Sign-out failed: " + provider.Describe(outcome.Error)
+                : outcome.Value != null ? provider.NotSignedInStatus + " " + outcome.Value
+                : provider.NotSignedInStatus;
         }
+    }
+
+    /// <summary>A cloud service in the settings' list.</summary>
+    public sealed class ProviderOption
+    {
+        public ProviderOption(string id, string name)
+        {
+            Id = id;
+            Name = name;
+        }
+
+        public string Id { get; }
+
+        public string Name { get; }
     }
 }
