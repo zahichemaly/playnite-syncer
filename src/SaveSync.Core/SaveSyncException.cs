@@ -33,6 +33,15 @@ namespace SaveSync.Core
         public CloudUnavailableException(string message, Exception inner) : base(message, inner) { }
     }
 
+    /// <summary>
+    /// A store refused to write the state because another PC wrote it after this PC read it (a conditional write,
+    /// such as OneDrive's If-Match). The engine treats it like its own re-check finding a new revision.
+    /// </summary>
+    public class CloudStateChangedException : SaveSyncException
+    {
+        public CloudStateChangedException(string message, Exception inner = null) : base(message, inner) { }
+    }
+
     /// <summary>Another PC committed a new revision while this PC was uploading.</summary>
     internal class RemoteChangedException : SaveSyncException
     {

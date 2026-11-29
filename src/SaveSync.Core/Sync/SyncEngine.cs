@@ -413,7 +413,18 @@ namespace SaveSync.Core.Sync
                     UploadedUtc = now,
                     Machine = options.MachineName,
                 };
-                await Cloud(() => cloud.PutStateAsync(target.SyncId, state, cancel)).ConfigureAwait(false);
+                try
+                {
+                    await Cloud(() => cloud.PutStateAsync(target.SyncId, state, cancel)).ConfigureAwait(false);
+                }
+                catch (CloudUnavailableException e) when (e.InnerException is CloudStateChangedException changed)
+                {
+                    // The store's own check (a conditional write) found that another PC wrote the state since the
+                    // re-check above. Same as the re-check failing: drop this upload and decide again.
+                    await BestEffort(() => cloud.DeleteSnapshotAsync(target.SyncId, name, cancel)).ConfigureAwait(false);
+                    throw new RemoteChangedException(changed.Message);
+                }
+
                 timer.Done("write cloud state");
 
                 local.BaseRevision = revision;

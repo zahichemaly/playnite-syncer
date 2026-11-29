@@ -4,10 +4,12 @@
     <Project Path="src/SaveSync.Core/SaveSync.Core.csproj" />
     <Project Path="src/SaveSync.GoogleDrive/SaveSync.GoogleDrive.csproj" />
     <Project Path="src/SaveSync.Mega/SaveSync.Mega.csproj" />
+    <Project Path="src/SaveSync.OneDrive/SaveSync.OneDrive.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/SaveSync.Core.Tests/SaveSync.Core.Tests.csproj" />
     <Project Path="tests/SaveSync.GoogleDrive.Tests/SaveSync.GoogleDrive.Tests.csproj" />
     <Project Path="tests/SaveSync.Mega.Tests/SaveSync.Mega.Tests.csproj" />
+    <Project Path="tests/SaveSync.OneDrive.Tests/SaveSync.OneDrive.Tests.csproj" />
   </Folder>
 </Solution>

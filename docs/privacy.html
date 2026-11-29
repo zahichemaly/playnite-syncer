@@ -17,7 +17,7 @@
     <h1>Privacy policy</h1>
     <p class="muted">Effective November 28, 2026</p>
 
-    <p>Syncer is a free, open-source add-on for the Playnite game launcher. It runs on your PC and keeps your game saves in sync across your PCs through your own Google Drive or MEGA account, whichever you choose. This policy explains what Syncer does with your data. In short: your data goes only between your PC and your own Google Drive or MEGA account, or a folder your PCs share. The developer never receives any of it.</p>
+    <p>Syncer is a free, open-source add-on for the Playnite game launcher. It runs on your PC and keeps your game saves in sync across your PCs through your own Google Drive, OneDrive or MEGA account, whichever you choose. This policy explains what Syncer does with your data. In short: your data goes only between your PC and your own Google Drive, OneDrive or MEGA account, or a folder your PCs share. The developer never receives any of it.</p>
 
     <h2>Google data Syncer accesses</h2>
     <p>When you sign in, Syncer asks Google for the <code>drive.file</code> permission: "See, edit, create, and delete only the specific Google Drive files you use with this app". With it, Syncer can only see and change files it created itself. It can't see or change any other file in your Drive.</p>
@@ -30,6 +30,10 @@
     </ul>
     <p>Syncer also reads your Google account's name and email address, only to show which account is signed in, on Syncer's settings page in Playnite.</p>
 
+    <h2>OneDrive data Syncer accesses</h2>
+    <p>If you choose OneDrive, you sign in to your Microsoft account in your browser. Syncer asks Microsoft for the <code>Files.ReadWrite.AppFolder</code> permission, which gives it access only to its own folder, <code>Apps/Syncer</code> in your OneDrive, and not to any other file. Inside it, Syncer keeps the same kinds of files as in Google Drive above.</p>
+    <p>Syncer also reads your Microsoft account's name and email address (<code>User.Read</code>), only to show which account is signed in, on Syncer's settings page in Playnite, and keeps a sign-in that lasts while you use it (<code>offline_access</code>).</p>
+
     <h2>MEGA data Syncer accesses</h2>
     <p>If you choose MEGA, you sign in with your MEGA email address and password in Syncer's own window. Syncer uses the password only to sign in and doesn't store it. MEGA then gives Syncer a session. MEGA has no permission limited to one folder, so this session could open your whole MEGA account.</p>
     <p>Syncer reads and writes only its own <code>PlayniteSaveSync</code> folder in your MEGA account, with the same kinds of files as in Google Drive above. They're named with a number, such as <code>state.000012.json</code>, because MEGA can't replace a file. MEGA has no way to list a single folder, so to find this folder, Syncer gets the list of all the files and folders in your MEGA account (their names, sizes and dates) on each sync. Syncer uses this list only to find its own files, keeps it in memory for a few seconds, and doesn't store it or send it anywhere.</p>
@@ -41,7 +45,7 @@
 
     <h2>What's stored on your PC</h2>
     <ul>
-      <li>Your Google sign-in or MEGA session, encrypted for your Windows account (Windows Data Protection API), so other Windows users can't use it. For MEGA, this includes your email address.</li>
+      <li>Your Google or Microsoft sign-in, or your MEGA session, encrypted for your Windows account (Windows Data Protection API), so other Windows users can't use it. For MEGA, this includes your email address.</li>
       <li>Which Playnite games you sync, with a copy of their sync setup, and each game's sync status.</li>
       <li>Local backups of your save files, taken before Syncer replaces them. The last 5 per game are kept.</li>
       <li>A log of what Syncer did, in Playnite's log file.</li>
@@ -49,12 +53,12 @@
     <p>All of this stays in Playnite's data folders on your PC.</p>
 
     <h2>Sharing</h2>
-    <p>Syncer has no servers and collects no analytics. Your data travels only between your PC and the service you chose, Google Drive or MEGA, over an encrypted connection. Google handles the data in your Drive under <a href="https://policies.google.com/privacy">Google's privacy policy</a>, and MEGA handles the data in your MEGA account under <a href="https://mega.io/privacy">MEGA's privacy policy</a>.</p>
+    <p>Syncer has no servers and collects no analytics. Your data travels only between your PC and the service you chose, Google Drive, OneDrive or MEGA, over an encrypted connection. Google handles the data in your Drive under <a href="https://policies.google.com/privacy">Google's privacy policy</a>, Microsoft handles the data in your OneDrive under the <a href="https://privacy.microsoft.com/privacystatement">Microsoft Privacy Statement</a>, and MEGA handles the data in your MEGA account under <a href="https://mega.io/privacy">MEGA's privacy policy</a>.</p>
 
     <h2>Removing your data</h2>
     <ul>
-      <li><strong>Stop Syncer's access:</strong> sign out in Syncer's settings. For Google, you can also remove Syncer's access at <a href="https://myaccount.google.com/permissions">myaccount.google.com/permissions</a>. For MEGA, signing out ends Syncer's session at MEGA, and you can also close it from your MEGA account's security settings.</li>
-      <li><strong>Delete the synced saves:</strong> delete the <code>PlayniteSaveSync</code> folder from your Google Drive or MEGA account.</li>
+      <li><strong>Stop Syncer's access:</strong> sign out in Syncer's settings. For Google, you can also remove Syncer's access at <a href="https://myaccount.google.com/permissions">myaccount.google.com/permissions</a>. For OneDrive, remove it at <a href="https://account.live.com/consent/Manage">account.live.com/consent/Manage</a>. For MEGA, signing out ends Syncer's session at MEGA, and you can also close it from your MEGA account's security settings.</li>
+      <li><strong>Delete the synced saves:</strong> delete the <code>PlayniteSaveSync</code> folder from your Google Drive or MEGA account, or from <code>Apps/Syncer</code> in your OneDrive.</li>
       <li><strong>Delete the local data:</strong> uninstall Syncer in Playnite and delete its data folder in <code>%APPDATA%\Playnite\ExtensionsData</code>.</li>
     </ul>
 

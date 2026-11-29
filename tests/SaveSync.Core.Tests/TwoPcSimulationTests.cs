@@ -39,6 +39,21 @@ namespace SaveSync.Core.Tests
         public void Dispose() => temp.Dispose();
 
         [Fact]
+        public async Task AStoreRefusingTheStateWrite_IsTreatedLikeANewRevision_AndTheUploadIsRetried()
+        {
+            a.WriteSave("slot1.sav", "A: chapter 1");
+            cloud.RejectNextPutState = true;
+
+            var exit = await a.ExitAsync();
+
+            // Decided again; nothing had really changed, so the second attempt uploads. The first attempt's snapshot is gone.
+            Assert.Equal(ExitOutcome.Uploaded, exit.Outcome);
+            Assert.Equal(1, exit.Uploaded.Revision);
+            var snapshots = await cloud.ListSnapshotsAsync(TestPc.GameSyncId, CancellationToken.None);
+            Assert.Equal(new[] { exit.Uploaded.Snapshot }, snapshots.Select(s => s.Name));
+        }
+
+        [Fact]
         public async Task UploadsAndDownloads_ReportTheirProgress_UpToTheSnapshotSize()
         {
             a.WriteSave("profile/settings.ini", "difficulty=hard");
