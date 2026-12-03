@@ -77,11 +77,17 @@ jobs:
 
       - name: Run the tests
         shell: pwsh
+        # Every test project under tests/, so a new one can't be left out. Live tests skip themselves here.
         run: |
-          dotnet test tests/SaveSync.Core.Tests -c Release --nologo
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          dotnet test tests/SaveSync.GoogleDrive.Tests -c Release --nologo
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $projects = @(Get-ChildItem tests -Filter *.Tests.csproj -Recurse | Sort-Object Name)
+          if ($projects.Count -eq 0) { throw "No test projects found under tests/." }
+          foreach ($project in $projects) {
+            Write-Output "::group::$($project.BaseName)"
+            dotnet test $project.FullName -c Release --nologo
+            $code = $LASTEXITCODE
+            Write-Output "::endgroup::"
+            if ($code -ne 0) { exit $code }
+          }
 
       - name: Pack
         id: pack
